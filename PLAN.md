@@ -152,6 +152,7 @@ All in `norns-kit`, published under the `@norn-apps` scope on npm.
 | `@norn-apps/formats` | Highlight export format, deep-link URL builders and parsers, share-URL builder | All three |
 | `@norn-apps/fetch` | SSRF-safe fetch (Node and Worker variants), Readability extraction | Urdr, Skuldr |
 | `@norn-apps/atproto` | OAuth client setup, identity, instance picker | Skuldr, later Urdr |
+| `@norn-apps/speech` | Read-aloud: sentence ranges sized for speech, a Speaker over Web Speech, voice choice. Each app keeps how it finds its text and highlights it | Urdr, Verdandi |
 
 ### License
 
@@ -313,6 +314,8 @@ feed UI.
 - [x] Publish `@norn-apps/atproto-lexicons` 0.1.0 to npm (Nov 13)
 - [x] Adopt `@norn-apps/config` in Urdr and Skuldr: TypeScript 6, oxlint, Prettier, Vitest
 - [ ] Adopt `@norn-apps/config` in Verdandi, once its work in progress is committed
+- [ ] `@norn-apps/speech` 0.1.0 (built on the `speech-package` branch, Nov 24): publish it, then
+      switch Urdr and Verdandi to it and delete their copies of the speech code
 
 **Phase 1 — Shared look**
 - [ ] `@norn-apps/ui`: tokens, scheme + palette themes, bundled fonts, first components,

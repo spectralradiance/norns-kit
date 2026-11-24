@@ -4,3 +4,4 @@ LICENSE
 LICENSE-EXCEPTION
 package-lock.json
 .changeset/*.md
+dist

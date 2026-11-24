@@ -1,0 +1,43 @@
+import { speechSupported } from './engine.ts'
+
+/** Installed voices, waiting for the list when the browser loads it lazily (Chrome). */
+export function loadVoices({ timeout = 1500 } = {}): Promise<SpeechSynthesisVoice[]> {
+  if (!speechSupported()) return Promise.resolve([])
+  const now = speechSynthesis.getVoices()
+  if (now.length) return Promise.resolve(now)
+  return new Promise((resolve) => {
+    const done = () => resolve(speechSynthesis.getVoices())
+    speechSynthesis.addEventListener('voiceschanged', done, { once: true })
+    setTimeout(done, timeout)
+  })
+}
+
+type VoiceLike = Pick<SpeechSynthesisVoice, 'voiceURI' | 'lang' | 'default' | 'localService'>
+
+const baseLanguage = (lang: string | undefined) =>
+  (lang || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en')
+    .split('-')[0]
+    .toLowerCase()
+
+/** The voices for a language (by its base, so `en` matches `en-GB`); default: the browser's. */
+export function voicesFor<V extends VoiceLike>(voices: V[], lang?: string): V[] {
+  const base = baseLanguage(lang)
+  return voices.filter((voice) => voice.lang.toLowerCase().startsWith(base))
+}
+
+/** The best voice: the user's pick, else the language's default, else a local one, else any. */
+export function pickVoice<V extends VoiceLike>(
+  voices: V[],
+  { lang, preferred }: { lang?: string; preferred?: string | null } = {},
+): V | null {
+  const chosen = preferred ? voices.find((voice) => voice.voiceURI === preferred) : undefined
+  if (chosen) return chosen
+  const matching = voicesFor(voices, lang)
+  return (
+    matching.find((voice) => voice.default) ??
+    matching.find((voice) => voice.localService) ??
+    matching[0] ??
+    voices.find((voice) => voice.default) ??
+    null
+  )
+}

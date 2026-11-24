@@ -1,0 +1,41 @@
+{
+  "name": "@norn-apps/speech",
+  "version": "0.0.0",
+  "description": "Read-aloud for the Norn apps: sentence splitting sized for speech, and a speaker over the Web Speech API",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spectralradiance/norns-kit.git",
+    "directory": "packages/speech"
+  },
+  "keywords": [
+    "tts",
+    "text-to-speech",
+    "web-speech",
+    "read-aloud"
+  ],
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "LICENSE",
+    "LICENSE-EXCEPTION"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "devDependencies": {
+    "@norn-apps/config": "*"
+  }
+}
