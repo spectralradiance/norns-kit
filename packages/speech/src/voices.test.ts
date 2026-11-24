@@ -43,3 +43,6 @@ it('voicesFor matches on the base language', () =>
 
 it('loadVoices is empty where there is no speech synthesis', async () =>
   expect(await loadVoices()).toEqual([]))
+
+it('loadVoices takes no arguments, so it works as a query function', () =>
+  expect(loadVoices.length).toBe(0))

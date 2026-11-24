@@ -1,14 +1,20 @@
 import { speechSupported } from './engine.ts'
 
-/** Installed voices, waiting for the list when the browser loads it lazily (Chrome). */
-export function loadVoices({ timeout = 1500 } = {}): Promise<SpeechSynthesisVoice[]> {
+/** How long to wait for a browser that loads its voice list lazily (Chrome). */
+const VOICES_TIMEOUT = 1500
+
+/**
+ * Installed voices, waiting for the list when the browser loads it lazily (Chrome). Takes no
+ * arguments, so it can be passed straight to things like React Query's `queryFn`.
+ */
+export function loadVoices(): Promise<SpeechSynthesisVoice[]> {
   if (!speechSupported()) return Promise.resolve([])
   const now = speechSynthesis.getVoices()
   if (now.length) return Promise.resolve(now)
   return new Promise((resolve) => {
     const done = () => resolve(speechSynthesis.getVoices())
     speechSynthesis.addEventListener('voiceschanged', done, { once: true })
-    setTimeout(done, timeout)
+    setTimeout(done, VOICES_TIMEOUT)
   })
 }
 
