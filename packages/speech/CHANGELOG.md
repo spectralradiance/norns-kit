@@ -9,6 +9,11 @@
   optional `prepare` while one is spoken, so an engine that makes audio first has no gap.
   Web Speech remains the default, so existing code is unchanged.
 
+### Patch Changes
+
+- `loadVoices` waits for a voice list that has voices in it: Chromium can announce a change
+  while the list is still empty.
+
 ## 0.1.0
 
 ### Minor Changes

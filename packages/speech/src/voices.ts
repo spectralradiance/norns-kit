@@ -12,9 +12,19 @@ export function loadVoices(): Promise<SpeechSynthesisVoice[]> {
   const now = speechSynthesis.getVoices()
   if (now.length) return Promise.resolve(now)
   return new Promise((resolve) => {
-    const done = () => resolve(speechSynthesis.getVoices())
-    speechSynthesis.addEventListener('voiceschanged', done, { once: true })
-    setTimeout(done, VOICES_TIMEOUT)
+    // Chromium can announce a change before the list has any voices in it, so wait for one
+    // that does, or the timeout. Apps can listen for 'voiceschanged' to pick up later ones.
+    const changed = () => {
+      const voices = speechSynthesis.getVoices()
+      if (!voices.length) return
+      speechSynthesis.removeEventListener('voiceschanged', changed)
+      resolve(voices)
+    }
+    speechSynthesis.addEventListener('voiceschanged', changed)
+    setTimeout(() => {
+      speechSynthesis.removeEventListener('voiceschanged', changed)
+      resolve(speechSynthesis.getVoices())
+    }, VOICES_TIMEOUT)
   })
 }
 
