@@ -319,9 +319,11 @@ feed UI.
       each had a copy of
 - [x] Merge Urdr's and Verdandi's `shared-speech` branches, which switch them to
       `@norn-apps/speech` and delete their copies of the speech code (Dec 1)
-- [ ] `@norn-apps/speech` 0.2.0 (any voice type, engines that prepare the next sentence) and
-      `@norn-apps/speech-kokoro` 0.1.0 (built on the `speech-kokoro` branch, Dec 1): publish,
-      then offer Kokoro voices in Verdandi and Urdr
+- [x] Publish `@norn-apps/speech` 0.2.0 (any voice type, engines that prepare the next
+      sentence) and `@norn-apps/speech-kokoro` 0.1.0 (Kokoro voices on the device) (Dec 1)
+- [ ] Verdandi: merge `feature/read-aloud-anywhere` (read aloud from any selection, in any
+      layer and the AI panel; Kokoro voices)
+- [ ] Urdr: offer Kokoro voices
 
 **Phase 1 — Shared look**
 - [ ] `@norn-apps/ui`: tokens, scheme + palette themes, bundled fonts, first components,
