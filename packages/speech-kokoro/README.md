@@ -60,6 +60,27 @@ Kokoro voices have `voiceURI`, `default` and `localService` like Web Speech voic
 The engine makes the next sentence while one is playing (the Speaker asks it to), so there's
 no pause between sentences once the model has loaded.
 
+## Manage downloads
+
+For a settings page, `kokoroFiles()` is a store (for React's `useSyncExternalStore`) of what's
+downloaded: each variant of the model (full precision, used on the GPU, about 326 MB; 8-bit, used
+on the CPU, about 92 MB) and each voice (about 0.5 MB). It downloads with progress, cancels and
+deletes. It works on the browser's Cache Storage, where the engine looks, so the engine finds what
+it downloaded. Make one per app, so a download goes on while no page shows it.
+
+```ts
+import { hasWebGpu, KOKORO_VARIANTS, kokoroFiles } from '@norn-apps/speech-kokoro'
+
+const files = kokoroFiles()
+files.subscribe(() => console.log(files.getSnapshot())) // models, voices, downloading, error
+await files.downloadModel((await hasWebGpu()) ? 'fp32' : 'q8')
+await files.downloadVoices(['af_heart', 'bf_emma'])
+files.cancel('voices')
+await files.deleteVoice('af_heart')
+```
+
+A Content Security Policy needs the same `connect-src` as the engine.
+
 ## License
 
 GPL-3.0-or-later, with an additional permission for app store distribution; see
