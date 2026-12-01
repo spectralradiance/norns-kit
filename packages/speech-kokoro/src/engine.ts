@@ -44,7 +44,8 @@ type Audio = { samples: Float32Array; rate: number }
 
 const keyOf = ({ text, voice, rate }: Utterance<KokoroVoice>) => `${voice?.id}|${rate}|${text}`
 
-async function hasWebGpu(): Promise<boolean> {
+/** Whether this device can run Kokoro on its GPU (WebGPU), which the engine prefers. */
+export async function hasWebGpu(): Promise<boolean> {
   const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
   if (!gpu) return false
   try {
