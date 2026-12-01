@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest'
+import { MemoryRemote } from './memory.ts'
+import { ConflictError, SyncError } from './remote.ts'
+import { EMPTY_BASE, sync, type LocalFiles, type Merge, type SyncBase } from './sync.ts'
+
+/** One device: its files and what it last synced. */
+class Device implements LocalFiles {
+  files = new Map<string, string>()
+  base: SyncBase = EMPTY_BASE
+  constructor(initial: Record<string, string> = {}) {
+    this.files = new Map(Object.entries(initial))
+  }
+  async read() {
+    return new Map(this.files)
+  }
+  async apply(changes: { path: string; content: string | null }[]) {
+    for (const c of changes)
+      if (c.content === null) this.files.delete(c.path)
+      else this.files.set(c.path, c.content)
+  }
+}
+
+/** Keeps both versions, joined, and reports a conflict. */
+const joinMerge: Merge<string> = ({ path, ours, theirs }) => ({
+  content: [ours, theirs].filter((x) => x !== null).join('|'),
+  conflicts: [path],
+})
+
+const include = (p: string) => p.startsWith('items/')
+
+async function run(remote: MemoryRemote, device: Device, merge: Merge<string> = joinMerge) {
+  const result = await sync({
+    remote,
+    branch: 'main',
+    local: device,
+    base: device.base,
+    include,
+    merge,
+    message: 'Sync',
+  })
+  device.base = result.base
+  return result
+}
+
+describe('sync', () => {
+  it('pushes a new library to an empty repository, then has nothing to do', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'one', 'items/2.json': 'two' })
+    const first = await run(remote, a)
+    expect(first.pushed.toSorted()).toEqual(['items/1.json', 'items/2.json'])
+    expect(await remote.files()).toEqual({ 'items/1.json': 'one', 'items/2.json': 'two' })
+
+    const again = await run(remote, a)
+    expect(again).toMatchObject({ pulled: [], pushed: [], merged: [] })
+    expect(remote.commits.size).toBe(1)
+  })
+
+  it('brings a second device up to date and carries edits both ways', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'one' })
+    const b = new Device()
+    await run(remote, a)
+    expect((await run(remote, b)).pulled).toEqual(['items/1.json'])
+    expect(b.files.get('items/1.json')).toBe('one')
+
+    b.files.set('items/2.json', 'two')
+    b.files.delete('items/1.json')
+    await run(remote, b)
+    const back = await run(remote, a)
+    expect(back.pulled.toSorted()).toEqual(['items/1.json', 'items/2.json'])
+    expect(Object.fromEntries(a.files)).toEqual({ 'items/2.json': 'two' })
+  })
+
+  it('merges a file changed on both sides and pushes the result', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'v1' })
+    const b = new Device()
+    await run(remote, a)
+    await run(remote, b)
+    a.files.set('items/1.json', 'a-edit')
+    b.files.set('items/1.json', 'b-edit')
+    await run(remote, a)
+
+    let seenBase: string | null = 'unset'
+    const result = await run(remote, b, (input) => {
+      seenBase = input.base
+      return joinMerge(input)
+    })
+    expect(seenBase).toBe('v1')
+    expect(result.merged).toEqual([{ path: 'items/1.json', conflicts: ['items/1.json'] }])
+    expect(b.files.get('items/1.json')).toBe('b-edit|a-edit')
+    expect((await remote.files())['items/1.json']).toBe('b-edit|a-edit')
+
+    await run(remote, a)
+    expect(a.files.get('items/1.json')).toBe('b-edit|a-edit')
+  })
+
+  it('treats the same edit on both sides as no conflict', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'v1' })
+    const b = new Device()
+    await run(remote, a)
+    await run(remote, b)
+    a.files.set('items/1.json', 'same')
+    b.files.set('items/1.json', 'same')
+    await run(remote, a)
+    expect(await run(remote, b)).toMatchObject({ pulled: [], pushed: [], merged: [] })
+  })
+
+  it('merges two libraries that started apart, with no shared base', async () => {
+    const remote = new MemoryRemote()
+    await remote.push({ 'items/1.json': 'remote', 'items/2.json': 'only-remote' })
+    const a = new Device({ 'items/1.json': 'local', 'items/3.json': 'only-local' })
+    const result = await run(remote, a, (input) => {
+      expect(input.base).toBeNull()
+      return joinMerge(input)
+    })
+    expect(result.pulled).toEqual(['items/2.json'])
+    expect(result.pushed.toSorted()).toEqual(['items/1.json', 'items/3.json'])
+    expect(await remote.files()).toEqual({
+      'items/1.json': 'local|remote',
+      'items/2.json': 'only-remote',
+      'items/3.json': 'only-local',
+    })
+  })
+
+  it('pulls and tries again when someone pushes between pull and push', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'one' })
+    await run(remote, a)
+    a.files.set('items/2.json', 'two')
+    remote.beforeCommit = async () => {
+      await remote.push({ 'items/3.json': 'three' })
+    }
+    const result = await run(remote, a)
+    expect(result.pulled).toEqual(['items/3.json'])
+    expect(Object.keys(await remote.files()).toSorted()).toEqual([
+      'items/1.json',
+      'items/2.json',
+      'items/3.json',
+    ])
+  })
+
+  it('gives up after repeated races', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'one' })
+    let n = 0
+    const keepPushing = async () => {
+      await remote.push({ [`items/other-${++n}.json`]: 'x' })
+      remote.beforeCommit = keepPushing
+    }
+    remote.beforeCommit = keepPushing
+    await expect(run(remote, a)).rejects.toThrow(ConflictError)
+  })
+
+  it('leaves files outside `include` alone on both sides', async () => {
+    const remote = new MemoryRemote()
+    await remote.push({ 'README.md': 'hello' })
+    const a = new Device({ 'items/1.json': 'one', 'cache/x': 'local only' })
+    const result = await run(remote, a)
+    expect(result.pulled).toEqual([])
+    expect(await remote.files()).toEqual({ 'README.md': 'hello', 'items/1.json': 'one' })
+    expect(a.files.has('README.md')).toBe(false)
+  })
+
+  it('refuses to wipe the library when the branch disappears', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'one' })
+    await run(remote, a)
+    remote.branches.delete('main')
+    await expect(run(remote, a)).rejects.toThrow(SyncError)
+    expect(a.files.size).toBe(1)
+  })
+})
