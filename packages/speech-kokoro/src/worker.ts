@@ -4,6 +4,7 @@
 import { env } from '@huggingface/transformers'
 import { KokoroTTS } from 'kokoro-js'
 
+import { opfsModelCache } from './fileCache.ts'
 import type { FromWorker, LoadOptions, ToWorker } from './protocol.ts'
 
 type Request = Extract<ToWorker, { type: 'generate' }>
@@ -15,26 +16,36 @@ let model: Promise<KokoroTTS> | null = null
 let queue: Request[] = []
 let working = false
 
+/** Keeps the model in OPFS where there is one: Cache Storage can't hold the 326 MB file. */
+async function useFileCache() {
+  const cache = await opfsModelCache()
+  if (!cache) return
+  env.customCache = cache
+  env.useCustomCache = true
+}
+
 function load(options: LoadOptions): Promise<KokoroTTS> {
   if (model) return model
   if (env.backends.onnx.wasm) env.backends.onnx.wasm.wasmPaths = options.assets
   // Bytes per file, so progress covers the model and its voices as they download.
   const files = new Map<string, { loaded: number; total: number }>()
-  model = KokoroTTS.from_pretrained(options.model, {
-    dtype: options.precision,
-    device: options.device,
-    progress_callback: (info) => {
-      if (info.status !== 'progress') return
-      files.set(info.file, { loaded: info.loaded, total: info.total })
-      let loaded = 0
-      let total = 0
-      for (const file of files.values()) {
-        loaded += file.loaded
-        total += file.total
-      }
-      post({ type: 'progress', loaded, total })
-    },
-  })
+  model = useFileCache().then(() =>
+    KokoroTTS.from_pretrained(options.model, {
+      dtype: options.precision,
+      device: options.device,
+      progress_callback: (info) => {
+        if (info.status !== 'progress') return
+        files.set(info.file, { loaded: info.loaded, total: info.total })
+        let loaded = 0
+        let total = 0
+        for (const file of files.values()) {
+          loaded += file.loaded
+          total += file.total
+        }
+        post({ type: 'progress', loaded, total })
+      },
+    }),
+  )
   model.then(
     () => {
       post({ type: 'ready', device: options.device })

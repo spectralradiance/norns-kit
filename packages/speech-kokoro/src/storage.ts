@@ -1,13 +1,14 @@
-// What of Kokoro is downloaded, and downloading or deleting it, for a settings page. The model
-// and the voices live in the browser's Cache Storage, where Transformers.js and kokoro-js keep
-// them, keyed by their Hugging Face URLs. So this works on the page, without the worker, and
-// what it downloads is what the engine finds when it next loads.
+// What of Kokoro is downloaded, and downloading or deleting it, for a settings page. It works
+// where the engine looks, keyed by Hugging Face URLs: the model in OPFS (see fileCache.ts), or
+// Cache Storage where there's no OPFS, and the voices in Cache Storage, where kokoro-js keeps
+// them. So it works on the page, without the worker, and the engine finds what it downloads.
 
 import { KOKORO_MODEL } from './engine.ts'
+import { type ModelCache, opfsModelCache } from './fileCache.ts'
 import type { Device, Precision } from './protocol.ts'
 import { KOKORO_VOICES } from './voices.ts'
 
-/** Where Transformers.js keeps model files. */
+/** Where Transformers.js keeps model files by default, and Kokoro's where there's no OPFS. */
 export const MODEL_CACHE = 'transformers-cache'
 /** Where kokoro-js keeps voices. It always loads them from Kokoro's own repository. */
 export const VOICE_CACHE = 'kokoro-voices'
@@ -71,6 +72,8 @@ export type KokoroFilesOptions = {
   model?: string
   /** Replaceable in tests. */
   caches?: CacheStorage
+  /** Replaceable in tests; null keeps the model in Cache Storage. */
+  modelCache?: ModelCache | null
   fetch?: typeof fetch
 }
 
@@ -95,6 +98,17 @@ function persist() {
 export function kokoroFiles(options: KokoroFilesOptions = {}): KokoroFiles {
   const model = options.model ?? KOKORO_MODEL
   const storage = () => options.caches ?? globalThis.caches
+  let modelCache: Promise<ModelCache | null> | null = null
+  /** The model's store, as the worker picks it; the voices are always in Cache Storage. */
+  async function open(cacheName: string): Promise<ModelCache> {
+    if (cacheName === MODEL_CACHE) {
+      modelCache ??=
+        options.modelCache === undefined ? opfsModelCache() : Promise.resolve(options.modelCache)
+      const files = await modelCache
+      if (files) return files
+    }
+    return storage().open(cacheName)
+  }
   const listeners = new Set<() => void>()
   /** Running downloads, by key, to cancel them. */
   const controllers = new Map<string, AbortController>()
@@ -120,7 +134,13 @@ export function kokoroFiles(options: KokoroFilesOptions = {}): KokoroFiles {
   async function refresh() {
     const caches = storage()
     if (!caches) return update({ checked: true })
-    const models = await caches.open(MODEL_CACHE)
+    const models = await open(MODEL_CACHE)
+    if (await modelCache) {
+      // Copies Transformers.js kept in Cache Storage before the model moved to OPFS.
+      const old = await caches.open(MODEL_CACHE)
+      for (const file of [...SHARED_FILES, ...KOKORO_VARIANTS.map((item) => item.file)])
+        await old.delete(fileUrl(model, file))
+    }
     const shared = await Promise.all(SHARED_FILES.map((file) => models.match(fileUrl(model, file))))
     const complete = shared.every(Boolean)
     const sizes: Record<string, number | null> = {}
@@ -148,7 +168,7 @@ export function kokoroFiles(options: KokoroFilesOptions = {}): KokoroFiles {
     update({ error: null })
     persist()
     try {
-      const cache = await storage().open(cacheName)
+      const cache = await open(cacheName)
       const missing: string[] = []
       for (const url of urls) if (!(await cache.match(url))) missing.push(url)
       const responses = await Promise.all(
@@ -195,7 +215,7 @@ export function kokoroFiles(options: KokoroFilesOptions = {}): KokoroFiles {
   }
 
   async function remove(cacheName: string, urls: string[]) {
-    const cache = await storage().open(cacheName)
+    const cache = await open(cacheName)
     for (const url of urls) await cache.delete(url)
     await refresh()
   }

@@ -7,6 +7,7 @@ export {
   type KokoroEngineOptions,
   type KokoroStatus,
 } from './engine.ts'
+export { type ModelCache, opfsModelCache } from './fileCache.ts'
 export type { Device, Precision } from './protocol.ts'
 export {
   KOKORO_VARIANTS,
