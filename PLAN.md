@@ -153,6 +153,7 @@ All in `norns-kit`, published under the `@norn-apps` scope on npm.
 | `@norn-apps/fetch` | SSRF-safe fetch (Node and Worker variants), Readability extraction | Urdr, Skuldr |
 | `@norn-apps/atproto` | OAuth client setup, identity, instance picker | Skuldr, later Urdr |
 | `@norn-apps/speech` | Read-aloud: sentence ranges sized for speech, a Speaker over Web Speech, voice choice. Each app keeps how it finds its text and highlights it | Urdr, Verdandi |
+| `@norn-apps/git-sync` | Sync a folder of text files with a Git repository through the GitHub, GitLab or Forgejo/Gitea API (browsers can't use the Git protocol with those hosts); each app supplies its own merge | Fylgja, then Verdandi (web and mobile) |
 
 ### License
 
