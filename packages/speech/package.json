@@ -1,6 +1,6 @@
 {
   "name": "@norn-apps/speech",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-aloud for the Norn apps: sentence splitting sized for speech, and a speaker over the Web Speech API",
   "license": "GPL-3.0-or-later",
   "type": "module",
