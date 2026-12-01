@@ -34,8 +34,12 @@ A Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, and
 
 ```ts
 import { Speaker } from '@norn-apps/speech'
-import { kokoroEngine, KOKORO_VOICES, type KokoroVoice } from '@norn-apps/speech-kokoro'
-import { KOKORO_ASSETS } from '@norn-apps/speech-kokoro/vite'
+import {
+  KOKORO_ASSETS,
+  kokoroEngine,
+  KOKORO_VOICES,
+  type KokoroVoice,
+} from '@norn-apps/speech-kokoro'
 import KokoroWorker from '@norn-apps/speech-kokoro/worker?worker'
 
 const kokoro = kokoroEngine({
@@ -47,8 +51,6 @@ const kokoro = kokoroEngine({
 const speaker = new Speaker<Segment, KokoroVoice>({ engine: () => kokoro })
 speaker.configure({ voice: KOKORO_VOICES[0] }) // Heart, US English
 ```
-
-`KOKORO_ASSETS` is a plain string, so importing it from the `vite` entry in app code is fine.
 
 To offer Kokoro beside the browser's voices, give the Speaker an engine that passes each
 utterance to Kokoro or to `webSpeechEngine()` by its voice (`isKokoroVoice(voice.voiceURI)`).

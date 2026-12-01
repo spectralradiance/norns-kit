@@ -1,3 +1,4 @@
+export { KOKORO_ASSETS } from './assets.ts'
 export {
   KOKORO_MODEL,
   kokoroEngine,

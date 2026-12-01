@@ -8,14 +8,15 @@ import { dirname, join } from 'node:path'
 
 import type { Plugin } from 'vite'
 
+import { KOKORO_ASSETS } from './assets.ts'
+
+export { KOKORO_ASSETS }
+
 /** The files ONNX Runtime loads for WebGPU and the CPU. */
 export const ORT_FILES = [
   'ort-wasm-simd-threaded.jsep.mjs',
   'ort-wasm-simd-threaded.jsep.wasm',
 ] as const
-
-/** Where the files are served, under the app's base: pass `new URL(KOKORO_ASSETS, document.baseURI).href` to the engine. */
-export const KOKORO_ASSETS = 'kokoro-ort/'
 
 function ortFolder(): string {
   // Resolved from kokoro-js, so it's the copy of Transformers.js that Kokoro runs on.
