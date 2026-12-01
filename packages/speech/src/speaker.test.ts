@@ -121,4 +121,32 @@ describe('Speaker', () => {
     expect(spoken).toHaveLength(0)
     expect(speaker.getSnapshot()).toMatchObject({ playing: false, index: 0, length: 0 })
   })
+
+  it('asks the engine to prepare the next segment while one is spoken', () => {
+    const { speaker, engine, last } = setup()
+    const prepared: string[] = []
+    engine.prepare = (utterance) => void prepared.push(utterance.text)
+    speaker.play()
+    expect(prepared).toEqual(['Line 1'])
+    last().on.end()
+    last().on.end()
+    expect(prepared).toEqual(['Line 1', 'Line 2'])
+  })
+
+  it('takes any voice type with a language, given an engine for it', () => {
+    type Neural = { id: string; lang: string }
+    const spoken: Utterance<Neural>[] = []
+    const speaker = new Speaker<Seg, Neural>({
+      engine: () => ({ speak: (utterance) => void spoken.push(utterance), cancel: () => {} }),
+    })
+    speaker.configure({ voice: { id: 'af_heart', lang: 'en-US' }, rate: 1.25 })
+    speaker.load(segs(1))
+    speaker.play()
+    expect(spoken[0]).toEqual({
+      text: 'Line 0',
+      voice: { id: 'af_heart', lang: 'en-US' },
+      lang: 'en-US',
+      rate: 1.25,
+    })
+  })
 })

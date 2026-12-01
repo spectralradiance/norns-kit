@@ -6,7 +6,7 @@
 // section row and offsets) plus the `text` to say. There's one speech engine per browser, so
 // an app makes one Speaker and shares it.
 
-import { webSpeechEngine, type SpeechEngine } from './engine.ts'
+import { webSpeechEngine, type SpeechEngine, type Utterance, type VoiceLike } from './engine.ts'
 
 export type SpeakerEvents<S> = {
   /** The current segment changed: one started being spoken, or a skip moved to it while paused. */
@@ -15,8 +15,8 @@ export type SpeakerEvents<S> = {
   onEnd?: () => void
 }
 
-export type SpeakerSettings = {
-  voice: SpeechSynthesisVoice | null
+export type SpeakerSettings<V extends VoiceLike = SpeechSynthesisVoice> = {
+  voice: V | null
   rate: number
   /** Language to ask for when no voice is set (a voice brings its own). */
   lang?: string
@@ -29,15 +29,18 @@ export type SpeakerState = {
   error: string | null
 }
 
-export type SpeakerOptions = {
-  /** Where speech goes; by default the browser's, looked up when speaking starts. */
-  engine?: () => SpeechEngine | null
+export type SpeakerOptions<V extends VoiceLike = SpeechSynthesisVoice> = {
+  /**
+   * Where speech goes, looked up when speaking starts: by default the browser's Web Speech.
+   * Required for any other voice type.
+   */
+  engine?: () => SpeechEngine<V> | null
 }
 
 const clamp = (value: number, length: number) =>
   Math.min(Math.max(0, value), Math.max(0, length - 1))
 
-export class Speaker<S extends { text: string }> {
+export class Speaker<S extends { text: string }, V extends VoiceLike = SpeechSynthesisVoice> {
   private segments: S[] = []
   private index = 0
   /** Bumped on every start and stop, so callbacks from cancelled utterances are ignored. */
@@ -45,11 +48,12 @@ export class Speaker<S extends { text: string }> {
   private playing = false
   private error: string | null = null
   private events: SpeakerEvents<S> = {}
-  private settings: SpeakerSettings = { voice: null, rate: 1 }
-  private readonly engine: () => SpeechEngine | null
+  private settings: SpeakerSettings<V> = { voice: null, rate: 1 }
+  private readonly engine: () => SpeechEngine<V> | null
 
-  constructor({ engine = webSpeechEngine }: SpeakerOptions = {}) {
-    this.engine = engine
+  constructor({ engine }: SpeakerOptions<V> = {}) {
+    // Without an engine the voice type is the browser's, so Web Speech fits it.
+    this.engine = engine ?? (webSpeechEngine as unknown as () => SpeechEngine<V> | null)
   }
 
   // A tiny external store, so React reads state with useSyncExternalStore.
@@ -95,7 +99,7 @@ export class Speaker<S extends { text: string }> {
   }
 
   /** Voice, speed and language for the next segment; `restart` applies them now. */
-  configure(settings: Partial<SpeakerSettings>, { restart = false } = {}) {
+  configure(settings: Partial<SpeakerSettings<V>>, { restart = false } = {}) {
     this.settings = { ...this.settings, ...settings }
     if (restart && this.playing) this.play(this.index)
   }
@@ -138,33 +142,36 @@ export class Speaker<S extends { text: string }> {
     }
   }
 
-  private speak(engine: SpeechEngine, run: number) {
+  private utterance(segment: S): Utterance<V> {
+    const { voice, rate, lang } = this.settings
+    return { text: segment.text, voice, lang: voice?.lang ?? lang ?? '', rate }
+  }
+
+  private speak(engine: SpeechEngine<V>, run: number) {
     const segment = this.segments[this.index]
     if (!segment) return
-    const { voice, rate, lang } = this.settings
     this.changed()
     this.events.onSegment?.(segment)
-    engine.speak(
-      { text: segment.text, voice, lang: voice?.lang ?? lang ?? '', rate },
-      {
-        end: () => {
-          if (run !== this.run) return
-          if (this.index + 1 < this.segments.length) {
-            this.index += 1
-            this.speak(engine, run)
-          } else {
-            this.playing = false
-            this.changed()
-            this.events.onEnd?.()
-          }
-        },
-        error: (code) => {
-          if (run !== this.run || code === 'interrupted' || code === 'canceled') return
+    engine.speak(this.utterance(segment), {
+      end: () => {
+        if (run !== this.run) return
+        if (this.index + 1 < this.segments.length) {
+          this.index += 1
+          this.speak(engine, run)
+        } else {
           this.playing = false
-          this.error = `Speech stopped (${code})`
           this.changed()
-        },
+          this.events.onEnd?.()
+        }
       },
-    )
+      error: (code) => {
+        if (run !== this.run || code === 'interrupted' || code === 'canceled') return
+        this.playing = false
+        this.error = `Speech stopped (${code})`
+        this.changed()
+      },
+    })
+    const next = this.segments[this.index + 1]
+    if (next) engine.prepare?.(this.utterance(next))
   }
 }

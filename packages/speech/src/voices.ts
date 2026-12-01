@@ -18,7 +18,7 @@ export function loadVoices(): Promise<SpeechSynthesisVoice[]> {
   })
 }
 
-type VoiceLike = Pick<SpeechSynthesisVoice, 'voiceURI' | 'lang' | 'default' | 'localService'>
+type PickableVoice = Pick<SpeechSynthesisVoice, 'voiceURI' | 'lang' | 'default' | 'localService'>
 
 const baseLanguage = (lang: string | undefined) =>
   (lang || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en')
@@ -26,13 +26,13 @@ const baseLanguage = (lang: string | undefined) =>
     .toLowerCase()
 
 /** The voices for a language (by its base, so `en` matches `en-GB`); default: the browser's. */
-export function voicesFor<V extends VoiceLike>(voices: V[], lang?: string): V[] {
+export function voicesFor<V extends PickableVoice>(voices: V[], lang?: string): V[] {
   const base = baseLanguage(lang)
   return voices.filter((voice) => voice.lang.toLowerCase().startsWith(base))
 }
 
 /** The best voice: the user's pick, else the language's default, else a local one, else any. */
-export function pickVoice<V extends VoiceLike>(
+export function pickVoice<V extends PickableVoice>(
   voices: V[],
   { lang, preferred }: { lang?: string; preferred?: string | null } = {},
 ): V | null {

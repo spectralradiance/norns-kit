@@ -5,6 +5,7 @@ export {
   type SpeechEngine,
   type Utterance,
   type UtteranceEvents,
+  type VoiceLike,
 } from './engine.ts'
 export {
   Speaker,

@@ -1,9 +1,13 @@
-// What the Speaker talks through. The default is the browser's Web Speech API; tests (and a
-// future native engine, on a platform whose web view has no speech) can pass their own.
+// What the Speaker talks through. The default is the browser's Web Speech API; others, such
+// as a local neural voice (@norn-apps/speech-kokoro) or a fake in tests, have their own
+// voice type: anything with a language.
 
-export type Utterance = {
+/** What a voice needs for the Speaker: its BCP 47 language. */
+export type VoiceLike = { lang: string }
+
+export type Utterance<V extends VoiceLike = SpeechSynthesisVoice> = {
   text: string
-  voice: SpeechSynthesisVoice | null
+  voice: V | null
   /** BCP 47 language; empty for the engine's default. */
   lang: string
   rate: number
@@ -15,10 +19,15 @@ export type UtteranceEvents = {
   error: (code: string) => void
 }
 
-export interface SpeechEngine {
-  speak(utterance: Utterance, on: UtteranceEvents): void
-  /** Stop speaking and drop anything queued. */
+export interface SpeechEngine<V extends VoiceLike = SpeechSynthesisVoice> {
+  speak(utterance: Utterance<V>, on: UtteranceEvents): void
+  /** Stop speaking and drop anything queued or prepared. */
   cancel(): void
+  /**
+   * The utterance likely to be spoken next, while one is being spoken: an engine that has to
+   * make its audio first (a neural voice) can start on it now, so there is no gap.
+   */
+  prepare?(utterance: Utterance<V>): void
 }
 
 /** Whether this browser has the Web Speech API's speech synthesis. */

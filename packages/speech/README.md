@@ -48,8 +48,11 @@ voices. `onSegment` fires when a segment starts and when `skip` moves while paus
 `subscribe` and `getSnapshot` make it an external store, so React reads
 `{ playing, index, length, error }` with `useSyncExternalStore(speaker.subscribe, speaker.getSnapshot)`.
 
-Pass `new Speaker({ engine })` to speak through something other than the browser (a fake in
-tests, a native engine later); see `SpeechEngine`.
+Pass `new Speaker({ engine })` to speak through something other than the browser: a fake in
+tests, or local neural voices with [`@norn-apps/speech-kokoro`](../speech-kokoro). An engine
+has its own voice type (`new Speaker<Segment, KokoroVoice>`), anything with a `lang`; see
+`SpeechEngine`. While a segment is spoken the Speaker passes the next to the engine's
+optional `prepare`, so an engine that makes audio first can start on it.
 
 ## Voices
 

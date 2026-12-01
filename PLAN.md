@@ -153,6 +153,7 @@ All in `norns-kit`, published under the `@norn-apps` scope on npm.
 | `@norn-apps/fetch` | SSRF-safe fetch (Node and Worker variants), Readability extraction | Urdr, Skuldr |
 | `@norn-apps/atproto` | OAuth client setup, identity, instance picker | Skuldr, later Urdr |
 | `@norn-apps/speech` | Read-aloud: sentence ranges sized for speech, a Speaker over Web Speech, voice choice. Each app keeps how it finds its text and highlights it | Urdr, Verdandi |
+| `@norn-apps/speech-kokoro` | Kokoro neural voices made on the device, on the GPU through WebGPU or on the CPU, as an engine for `@norn-apps/speech` | Verdandi, later Urdr |
 
 ### License
 
@@ -316,8 +317,11 @@ feed UI.
 - [ ] Adopt `@norn-apps/config` in Verdandi, once its work in progress is committed
 - [x] Publish `@norn-apps/speech` 0.1.0 to npm (Dec 1): read-aloud code Urdr and Verdandi
       each had a copy of
-- [ ] Merge Urdr's and Verdandi's `shared-speech` branches, which switch them to
-      `@norn-apps/speech` and delete their copies of the speech code
+- [x] Merge Urdr's and Verdandi's `shared-speech` branches, which switch them to
+      `@norn-apps/speech` and delete their copies of the speech code (Dec 1)
+- [ ] `@norn-apps/speech` 0.2.0 (any voice type, engines that prepare the next sentence) and
+      `@norn-apps/speech-kokoro` 0.1.0 (built on the `speech-kokoro` branch, Dec 1): publish,
+      then offer Kokoro voices in Verdandi and Urdr
 
 **Phase 1 — Shared look**
 - [ ] `@norn-apps/ui`: tokens, scheme + palette themes, bundled fonts, first components,
