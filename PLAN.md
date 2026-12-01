@@ -314,8 +314,10 @@ feed UI.
 - [x] Publish `@norn-apps/atproto-lexicons` 0.1.0 to npm (Nov 13)
 - [x] Adopt `@norn-apps/config` in Urdr and Skuldr: TypeScript 6, oxlint, Prettier, Vitest
 - [ ] Adopt `@norn-apps/config` in Verdandi, once its work in progress is committed
-- [ ] `@norn-apps/speech` 0.1.0 (built on the `speech-package` branch, Nov 24): publish it, then
-      switch Urdr and Verdandi to it and delete their copies of the speech code
+- [x] Publish `@norn-apps/speech` 0.1.0 to npm (Dec 1): read-aloud code Urdr and Verdandi
+      each had a copy of
+- [ ] Merge Urdr's and Verdandi's `shared-speech` branches, which switch them to
+      `@norn-apps/speech` and delete their copies of the speech code
 
 **Phase 1 — Shared look**
 - [ ] `@norn-apps/ui`: tokens, scheme + palette themes, bundled fonts, first components,
