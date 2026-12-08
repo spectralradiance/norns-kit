@@ -323,7 +323,11 @@ feed UI.
       sentence) and `@norn-apps/speech-kokoro` 0.1.0 (Kokoro voices on the device) (Dec 1)
 - [ ] Verdandi: merge `feature/read-aloud-anywhere` (read aloud from any selection, in any
       layer and the AI panel; Kokoro voices)
-- [ ] Urdr: offer Kokoro voices
+- [x] Urdr: offer Kokoro voices
+- [x] Publish `@norn-apps/speech` 0.3.0 (word events, for highlighting the word being spoken)
+      and `@norn-apps/speech-kokoro` 0.2.0 (estimated word times; the model kept in OPFS;
+      `kokoroFiles` for settings pages) (Dec 8)
+- [x] Urdr: highlight the word being read aloud (Dec 8)
 
 **Phase 1 — Shared look**
 - [ ] `@norn-apps/ui`: tokens, scheme + palette themes, bundled fonts, first components,
