@@ -2,6 +2,8 @@
 // as a local neural voice (@norn-apps/speech-kokoro) or a fake in tests, have their own
 // voice type: anything with a language.
 
+import { wordAt } from './words.ts'
+
 /** What a voice needs for the Speaker: its BCP 47 language. */
 export type VoiceLike = { lang: string }
 
@@ -17,6 +19,11 @@ export type UtteranceEvents = {
   end: () => void
   /** The Web Speech error code, such as 'interrupted', 'canceled' or 'synthesis-failed'. */
   error: (code: string) => void
+  /**
+   * A word is starting: its [start, end) in the utterance's text. Engines call it where they
+   * can tell (Web Speech voices that report boundaries; a neural voice by estimate).
+   */
+  word?: (start: number, end: number) => void
 }
 
 export interface SpeechEngine<V extends VoiceLike = SpeechSynthesisVoice> {
@@ -47,6 +54,15 @@ export function webSpeechEngine(): SpeechEngine | null {
       utterance.rate = rate
       utterance.addEventListener('end', () => on.end())
       utterance.addEventListener('error', (event) => on.error(event.error))
+      // Many voices say where each word starts (Windows and macOS ones do; Chrome's online
+      // Google voices don't). charLength is missing in some browsers, so find the word's end.
+      utterance.addEventListener('boundary', (event) => {
+        if (event.name !== 'word' || !on.word) return
+        const [start, end] = event.charLength
+          ? [event.charIndex, event.charIndex + event.charLength]
+          : wordAt(text, event.charIndex)
+        if (end > start) on.word(start, end)
+      })
       speechSynthesis.speak(utterance)
     },
     cancel: () => speechSynthesis.cancel(),

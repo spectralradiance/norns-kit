@@ -11,6 +11,11 @@ import { webSpeechEngine, type SpeechEngine, type Utterance, type VoiceLike } fr
 export type SpeakerEvents<S> = {
   /** The current segment changed: one started being spoken, or a skip moved to it while paused. */
   onSegment?: (segment: S) => void
+  /**
+   * A word of the current segment is starting: [start, end) in the segment's `text`. Only
+   * where the engine can tell; an app should still mark the segment from onSegment.
+   */
+  onWord?: (segment: S, start: number, end: number) => void
   /** The last segment finished. */
   onEnd?: () => void
 }
@@ -163,6 +168,10 @@ export class Speaker<S extends { text: string }, V extends VoiceLike = SpeechSyn
           this.changed()
           this.events.onEnd?.()
         }
+      },
+      word: (start, end) => {
+        if (run === this.run && this.segments[this.index] === segment)
+          this.events.onWord?.(segment, start, end)
       },
       error: (code) => {
         if (run !== this.run || code === 'interrupted' || code === 'canceled') return

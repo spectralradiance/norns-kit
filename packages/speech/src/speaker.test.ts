@@ -133,6 +133,22 @@ describe('Speaker', () => {
     expect(prepared).toEqual(['Line 1', 'Line 2'])
   })
 
+  it('passes on the words the engine reports, for the segment being spoken', () => {
+    const { speaker, spoken, last } = setup()
+    const onWord = vi.fn<(s: Seg, start: number, end: number) => void>()
+    speaker.setEvents({ onWord })
+    speaker.play()
+    last().on.word?.(5, 6)
+    expect(onWord).toHaveBeenLastCalledWith({ id: 0, text: 'Line 0' }, 5, 6)
+    // A late word from an utterance that's no longer current is dropped.
+    const first = spoken[0].on
+    last().on.end()
+    first.word?.(0, 4)
+    speaker.stop()
+    last().on.word?.(0, 4)
+    expect(onWord).toHaveBeenCalledOnce()
+  })
+
   it('takes any voice type with a language, given an engine for it', () => {
     type Neural = { id: string; lang: string }
     const spoken: Utterance<Neural>[] = []

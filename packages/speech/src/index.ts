@@ -15,3 +15,4 @@ export {
   type SpeakerState,
 } from './speaker.ts'
 export { loadVoices, pickVoice, voicesFor } from './voices.ts'
+export { wordAt, wordRanges } from './words.ts'

@@ -5,6 +5,7 @@
 import type { SpeechEngine, Utterance, UtteranceEvents } from '@norn-apps/speech'
 
 import type { Device, FromWorker, Precision, ToWorker } from './protocol.ts'
+import { wordTimes } from './timing.ts'
 import type { KokoroVoice } from './voices.ts'
 
 export const KOKORO_MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX'
@@ -142,7 +143,34 @@ export function kokoroEngine(options: KokoroEngineOptions): KokoroEngine {
     return result
   }
 
+  /** Reports each word as the audio reaches it (by estimate: see timing.ts). */
+  let following: ReturnType<typeof setTimeout> | undefined
+
+  function follow(
+    context: AudioContext,
+    begun: number,
+    utterance: Utterance<KokoroVoice>,
+    { samples, rate }: Audio,
+    word: (start: number, end: number) => void,
+  ) {
+    const times = wordTimes(utterance.text, samples, rate, utterance.lang)
+    let next = 0
+    const tick = () => {
+      // The audio heard now: what the context is playing, less the time to reach the speakers.
+      const heard = context.currentTime - begun - (context.outputLatency || 0)
+      while (next < times.length && times[next].at <= heard + 0.02) {
+        const { start, end } = times[next++]
+        if (next === times.length || times[next].at > heard + 0.02) word(start, end)
+      }
+      if (next < times.length)
+        following = setTimeout(tick, Math.max(10, (times[next].at - heard) * 1000))
+    }
+    tick()
+  }
+
   function stopPlaying() {
+    clearTimeout(following)
+    following = undefined
     if (!playing) return
     playing.onended = null
     try {
@@ -161,7 +189,8 @@ export function kokoroEngine(options: KokoroEngineOptions): KokoroEngine {
       const mine = run
       const key = keyOf(utterance)
       request(utterance).then(
-        ({ samples, rate }) => {
+        (sound) => {
+          const { samples, rate } = sound
           pending.delete(key)
           if (mine !== run) return
           audio ??= options.createAudioContext?.() ?? new AudioContext()
@@ -179,6 +208,7 @@ export function kokoroEngine(options: KokoroEngineOptions): KokoroEngine {
           stopPlaying()
           playing = source
           source.start()
+          if (on.word) follow(audio, audio.currentTime, utterance, sound, on.word)
         },
         () => {
           pending.delete(key)
