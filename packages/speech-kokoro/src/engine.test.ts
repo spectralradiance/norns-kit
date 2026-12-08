@@ -114,6 +114,38 @@ describe('kokoroEngine', () => {
     expect(end).toHaveBeenCalledOnce()
   })
 
+  it('reports each word as the audio reaches it, until cancelled', async () => {
+    vi.useFakeTimers()
+    try {
+      const { engine, worker, audio } = setup()
+      let now = 0
+      Object.defineProperty(audio.context, 'currentTime', { get: () => now })
+      const said: string[] = []
+      const text = 'One two, three.'
+      engine.speak(say(text), {
+        end: () => {},
+        error: () => {},
+        word: (start, end) => void said.push(text.slice(start, end)),
+      })
+      // Sound, a pause, sound: "One two" then "three".
+      const samples = new Float32Array(24000)
+      for (let i = 0; i < samples.length; i++)
+        samples[i] = i < 12000 || i >= 16800 ? 0.3 * Math.sin(i / 5) : 0
+      worker.reply({ type: 'audio', id: 1, samples, rate: 24000 })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(said).toEqual(['One'])
+      now = 0.35
+      await vi.advanceTimersByTimeAsync(350)
+      expect(said).toEqual(['One', 'two'])
+      engine.cancel()
+      now = 1
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(said).toEqual(['One', 'two'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('uses prepared audio instead of asking again', async () => {
     const { engine, worker } = setup()
     engine.prepare!(say('Next one.'))
