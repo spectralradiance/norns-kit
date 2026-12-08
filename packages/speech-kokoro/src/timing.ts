@@ -75,7 +75,7 @@ function pin(expected: number[], pauses: [number, number][]): number[] {
     return Math.abs((from + to) / 2 - expected[i]) * FRAME - 0.5 * Math.min(length, 0.5)
   }
   // best[i][j]: least cost for the first i breaks using the first j pauses.
-  const best = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(Infinity))
+  const best = Array.from({ length: m + 1 }, () => Array.from({ length: n + 1 }, () => Infinity))
   for (let j = 0; j <= n; j++) best[0][j] = 0
   for (let i = 1; i <= m; i++) {
     best[i][0] = best[i - 1][0] + UNPINNED
@@ -86,7 +86,7 @@ function pin(expected: number[], pauses: [number, number][]): number[] {
         best[i - 1][j - 1] + cost(i - 1, j - 1),
       )
   }
-  const out = new Array<number>(m).fill(-1)
+  const out = Array.from({ length: m }, () => -1)
   for (let i = m, j = n; i > 0;) {
     if (j > 0 && best[i][j] === best[i][j - 1]) j--
     else if (best[i][j] === best[i - 1][j] + UNPINNED) i--

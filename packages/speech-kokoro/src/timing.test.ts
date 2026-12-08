@@ -34,7 +34,7 @@ describe('wordTimes', () => {
   it('spreads the words over the sound when the pauses do not match the text', () => {
     const times = at('One two, three four.', audio([0.1, false], [1.2, true], [0.1, false]))
     expect(times.One).toBeCloseTo(0.1, 1)
-    expect(Object.values(times)).toEqual([...Object.values(times)].sort((a, b) => a - b))
+    expect(Object.values(times)).toEqual(Object.values(times).toSorted((a, b) => a - b))
     expect(times.four).toBeLessThan(1.3)
   })
 
