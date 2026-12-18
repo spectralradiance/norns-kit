@@ -154,6 +154,7 @@ All in `norns-kit`, published under the `@norn-apps` scope on npm.
 | `@norn-apps/atproto` | OAuth client setup, identity, instance picker | Skuldr, later Urdr |
 | `@norn-apps/speech` | Read-aloud: sentence ranges sized for speech, a Speaker over Web Speech, voice choice. Each app keeps how it finds its text and highlights it | Urdr, Verdandi |
 | `@norn-apps/speech-kokoro` | Kokoro neural voices made on the device, on the GPU through WebGPU or on the CPU, as an engine for `@norn-apps/speech` | Verdandi, later Urdr |
+| `@norn-apps/git-sync` | Sync a folder of text files with a Git repository through the GitHub, GitLab or Forgejo/Gitea API (browsers can't use the Git protocol with those hosts); each app supplies its own merge | Fylgja, then Verdandi (web and mobile) |
 
 ### License
 

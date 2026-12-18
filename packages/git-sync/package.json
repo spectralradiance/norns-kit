@@ -1,0 +1,45 @@
+{
+  "name": "@norn-apps/git-sync",
+  "version": "0.0.0",
+  "description": "Sync a folder of text files with a Git repository from the browser, through the GitHub, GitLab or Forgejo/Gitea API",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spectralradiance/norns-kit.git",
+    "directory": "packages/git-sync"
+  },
+  "keywords": [
+    "git",
+    "sync",
+    "github",
+    "gitlab",
+    "forgejo",
+    "gitea",
+    "codeberg",
+    "local-first"
+  ],
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "LICENSE",
+    "LICENSE-EXCEPTION"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "devDependencies": {
+    "@norn-apps/config": "*"
+  }
+}

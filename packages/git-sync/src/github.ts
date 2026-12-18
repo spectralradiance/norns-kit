@@ -1,0 +1,133 @@
+import { encodePath, fromBase64, toBase64 } from './encoding.ts'
+import { failure, requester, type Fetch } from './http.ts'
+import { ConflictError, HostError, type Remote, type RepoInfo, type TreeFiles } from './remote.ts'
+
+export interface GitHubOptions {
+  owner: string
+  repo: string
+  token: string
+  /** For GitHub Enterprise Server: "https://github.example.com/api/v3". */
+  apiBase?: string
+  fetch?: Fetch
+}
+
+/**
+ * GitHub through its REST API (https://docs.github.com/rest/git). A commit is built with the
+ * Git Data API: a tree on top of the parent's, a commit, then a fast-forward-only move of the
+ * branch, which GitHub refuses (422) if someone pushed first.
+ */
+export function github(options: GitHubOptions): Remote {
+  const { owner, repo, token, apiBase = 'https://api.github.com' } = options
+  const base = `${apiBase}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+  const http = requester(
+    'GitHub',
+    { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
+    options.fetch,
+  )
+
+  return {
+    host: 'github',
+
+    async info(signal) {
+      const r = await http.json<{
+        full_name: string
+        html_url: string
+        default_branch: string
+        private: boolean
+        permissions?: { push?: boolean }
+      }>(base, { signal })
+      return {
+        host: 'github',
+        name: r.full_name,
+        webUrl: r.html_url,
+        defaultBranch: r.default_branch || 'main',
+        canPush: r.permissions?.push ?? false,
+        isPrivate: r.private,
+      } satisfies RepoInfo
+    },
+
+    async head(branch, signal) {
+      // 409 is GitHub's answer for an empty repository.
+      const ref = await http.jsonOrNull<{ object: { sha: string } }>(
+        `${base}/git/ref/heads/${encodePath(branch)}`,
+        { signal },
+        [409],
+      )
+      return ref?.object.sha ?? null
+    },
+
+    async tree(commit, signal) {
+      const r = await http.json<{
+        tree: { path: string; type: string; sha: string }[]
+        truncated: boolean
+      }>(`${base}/git/trees/${commit}?recursive=1`, { signal })
+      if (r.truncated)
+        throw new HostError('The repository has too many files for GitHub to list at once.', 200)
+      return new Map(
+        r.tree.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]),
+      ) as TreeFiles
+    },
+
+    async readBlob(blob, signal) {
+      const r = await http.json<{ content: string; encoding: string }>(
+        `${base}/git/blobs/${blob}`,
+        { signal },
+      )
+      if (r.encoding !== 'base64')
+        throw new HostError(`Unexpected blob encoding ${r.encoding}`, 200)
+      return fromBase64(r.content)
+    },
+
+    async commit({ branch, parent, message, changes }, signal) {
+      let rest = changes
+      if (parent === null) {
+        // The Git Data API doesn't work on an empty repository, so the first file goes in
+        // through the contents API, which creates the branch.
+        const first = rest.find((c) => c.content !== null)
+        if (!first) throw new HostError('Nothing to commit to an empty repository.', 0)
+        const res = await http.raw(`${base}/contents/${encodePath(first.path)}`, {
+          method: 'PUT',
+          signal,
+          body: JSON.stringify({ message, branch, content: toBase64(first.content!) }),
+        })
+        if (res.status === 409 || res.status === 422)
+          throw new ConflictError('Someone pushed to the repository first.')
+        if (!res.ok) throw await failure('GitHub', res)
+        parent = ((await res.json()) as { commit: { sha: string } }).commit.sha
+        rest = rest.filter((c) => c !== first)
+        if (rest.length === 0) return parent
+      }
+
+      const parentCommit = await http.json<{ tree: { sha: string } }>(
+        `${base}/git/commits/${parent}`,
+        { signal },
+      )
+      const tree = await http.json<{ sha: string }>(`${base}/git/trees`, {
+        method: 'POST',
+        signal,
+        body: JSON.stringify({
+          base_tree: parentCommit.tree.sha,
+          tree: rest.map((c) =>
+            c.content === null
+              ? { path: c.path, mode: '100644', type: 'blob', sha: null }
+              : { path: c.path, mode: '100644', type: 'blob', content: c.content },
+          ),
+        }),
+      })
+      const commit = await http.json<{ sha: string }>(`${base}/git/commits`, {
+        method: 'POST',
+        signal,
+        body: JSON.stringify({ message, tree: tree.sha, parents: [parent] }),
+      })
+      const res = await http.raw(`${base}/git/refs/heads/${encodePath(branch)}`, {
+        method: 'PATCH',
+        signal,
+        body: JSON.stringify({ sha: commit.sha, force: false }),
+      })
+      // 422: "Update is not a fast forward", someone pushed first.
+      if (res.status === 422) throw new ConflictError('Someone pushed to the repository first.')
+      if (!res.ok) throw await failure('GitHub', res)
+      return commit.sha
+    },
+  }
+}
