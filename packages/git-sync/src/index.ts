@@ -27,6 +27,7 @@ export {
   type RepoInfo,
   type TreeFiles,
 } from './remote.ts'
+export { mergeText, textMerge, type TextConflict } from './mergeText.ts'
 export {
   EMPTY_BASE,
   sync,

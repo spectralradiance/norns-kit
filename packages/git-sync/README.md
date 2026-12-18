@@ -54,4 +54,12 @@ are compared by Git blob ID, so only changed files are downloaded. If someone pu
 between, it pulls and tries again. If the branch disappears it stops rather than deleting the
 local files.
 
+For plain text such as Markdown notes, `textMerge` (or `mergeText(base, ours, theirs)`) merges
+line by line, as Git does. Lines changed on one side only come from that side. Where both sides
+changed the same or neighbouring lines, this device's lines are kept, and each such place is
+reported as a `TextConflict` with the other side's lines, so the app can keep them where the
+user will find them. A file deleted on one side and edited on the other is kept with the edits.
+
+Only text files sync: keep images and other binary files out with `include`.
+
 `MemoryRemote` is an in-memory repository for tests.
