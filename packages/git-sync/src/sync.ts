@@ -64,6 +64,30 @@ export interface SyncResult<C> {
   merged: { path: string; conflicts: C[] }[]
 }
 
+/** Enough to hide the wait for each reply, and well under what hosts allow at once. */
+const DOWNLOADS = 8
+
+/** The text of each blob, by its ID. The first failure stops the rest and is thrown. */
+async function readBlobs(
+  remote: Remote,
+  blobs: (string | null)[],
+  signal?: AbortSignal,
+): Promise<Map<string, string>> {
+  const texts = new Map<string, string>()
+  const queue = [...new Set(blobs)].filter((b) => b !== null)
+  const worker = async () => {
+    for (let blob = queue.shift(); blob !== undefined; blob = queue.shift())
+      try {
+        texts.set(blob, await remote.readBlob(blob, signal))
+      } catch (e) {
+        queue.length = 0
+        throw e
+      }
+  }
+  await Promise.all(Array.from({ length: Math.min(DOWNLOADS, queue.length) }, worker))
+  return texts
+}
+
 /**
  * One round of sync: pull what changed in the repository, merge files changed on both sides,
  * and push what changed here as one commit. Files are compared by blob ID, so only changed
@@ -98,21 +122,29 @@ export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
     const paths = new Set([...baseFiles.keys(), ...localBlobs.keys(), ...remoteFiles.keys()])
     const toApply: { path: string; content: string | null }[] = []
     const toPush: FileChange[] = []
-    const read = (blob: string | null) => (blob ? remote.readBlob(blob, signal) : null)
-
-    for (const path of [...paths].toSorted()) {
+    const changed = [...paths].toSorted().flatMap((path) => {
       const b = baseFiles.get(path) ?? null
       const l = localBlobs.get(path) ?? null
       const r = remoteFiles.get(path) ?? null
-      if (l === r) continue
+      return l === r ? [] : [{ path, b, l, r }]
+    })
+    // Everything the loop below reads, downloaded first and several at a time.
+    const texts = await readBlobs(
+      remote,
+      changed.flatMap(({ b, l, r }) => (l === b ? [r] : r === b ? [] : [b, r])),
+      signal,
+    )
+    const read = (blob: string | null) => (blob === null ? null : texts.get(blob)!)
+
+    for (const { path, b, l, r } of changed) {
       if (l === b) {
-        toApply.push({ path, content: await read(r) })
+        toApply.push({ path, content: read(r) })
         pulled.add(path)
       } else if (r === b) {
         toPush.push({ path, content: localTexts.get(path) ?? null, previousBlob: r })
       } else {
         const ours = localTexts.get(path) ?? null
-        const out = await merge({ path, base: await read(b), ours, theirs: await read(r) })
+        const out = await merge({ path, base: read(b), ours, theirs: read(r) })
         merged.set(path, out.conflicts ?? [])
         if (out.content !== ours) toApply.push({ path, content: out.content })
         const outBlob = out.content === null ? null : await blobId(out.content)
