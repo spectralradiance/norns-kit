@@ -41,5 +41,8 @@
   },
   "devDependencies": {
     "@norn-apps/config": "*"
+  },
+  "dependencies": {
+    "node-diff3": "^4.0.0"
   }
 }

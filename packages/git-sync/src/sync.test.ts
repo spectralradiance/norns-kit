@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MemoryRemote } from './memory.ts'
 import { ConflictError, SyncError } from './remote.ts'
 import { EMPTY_BASE, sync, type LocalFiles, type Merge, type SyncBase } from './sync.ts'
@@ -151,6 +151,39 @@ describe('sync', () => {
     }
     remote.beforeCommit = keepPushing
     await expect(run(remote, a)).rejects.toThrow(ConflictError)
+  })
+
+  it('downloads several files at once, and changes nothing here if one fails', async () => {
+    const remote = new MemoryRemote()
+    const files = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [`items/${i}.json`, `text ${i}`]),
+    )
+    await remote.push(files)
+    const readBlob = remote.readBlob.bind(remote)
+    let open = 0
+    let most = 0
+    let started = 0
+    let failAt = 12
+    remote.readBlob = async (blob) => {
+      const n = ++started
+      most = Math.max(most, ++open)
+      await new Promise((r) => setTimeout(r, 1))
+      open--
+      if (n === failAt) throw new Error('dropped')
+      return readBlob(blob)
+    }
+    const a = new Device()
+    await expect(run(remote, a)).rejects.toThrow('dropped')
+    expect(a.files.size).toBe(0)
+    expect(started).toBeLessThan(30)
+
+    // Let the downloads already under way finish, so they aren't counted with the next run's.
+    await vi.waitFor(() => expect(open).toBe(0))
+    most = 0
+    failAt = 0
+    expect((await run(remote, a)).pulled).toHaveLength(30)
+    expect(Object.fromEntries(a.files)).toEqual(files)
+    expect(most).toBe(8)
   })
 
   it('leaves files outside `include` alone on both sides', async () => {

@@ -149,7 +149,7 @@ export function tokenHelp(config: Pick<RemoteConfig, 'host' | 'origin'>): {
       return {
         url: `${config.origin}/settings/personal-access-tokens/new`,
         steps:
-          'Create a fine-grained token. Under Repository access choose “Only select repositories” and pick the library repository. Under Permissions set Contents to “Read and write”.',
+          'Create a fine-grained token. Under Repository access choose “Only select repositories” and pick the repository. Under Permissions set Contents to “Read and write”.',
       }
     case 'gitlab':
       return {
