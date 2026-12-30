@@ -1,7 +1,7 @@
 {
   "name": "@norn-apps/git-sync",
   "version": "0.0.0",
-  "description": "Sync a folder of text files with a Git repository from the browser, through the GitHub, GitLab or Forgejo/Gitea API",
+  "description": "Sync a folder of text files with a Git repository (GitHub, GitLab, Forgejo/Gitea), Dropbox or Google Drive",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "repository": {
@@ -17,7 +17,9 @@
     "forgejo",
     "gitea",
     "codeberg",
-    "local-first"
+    "local-first",
+    "dropbox",
+    "google-drive"
   ],
   "sideEffects": false,
   "files": [
@@ -30,6 +32,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./loopback": {
+      "types": "./dist/loopback.d.ts",
+      "default": "./dist/loopback.js"
     },
     "./package.json": "./package.json"
   },

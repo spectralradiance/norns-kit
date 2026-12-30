@@ -1,5 +1,12 @@
 import { blobId } from './encoding.ts'
-import { ConflictError, SyncError, type FileChange, type Remote, type TreeFiles } from './remote.ts'
+import {
+  ConflictError,
+  NotFoundError,
+  SyncError,
+  type FileChange,
+  type Remote,
+  type TreeFiles,
+} from './remote.ts'
 
 /**
  * What both sides agreed on after the last sync: its commit and each file's blob ID. The app
@@ -70,16 +77,22 @@ const DOWNLOADS = 8
 /** The text of each blob, by its ID. The first failure stops the rest and is thrown. */
 async function readBlobs(
   remote: Remote,
-  blobs: (string | null)[],
+  wanted: { blob: string | null; path: string; base?: boolean }[],
   signal?: AbortSignal,
 ): Promise<Map<string, string>> {
   const texts = new Map<string, string>()
-  const queue = [...new Set(blobs)].filter((b) => b !== null)
+  // By blob; one that is also someone's current text must be there, whatever its other use.
+  const byBlob = new Map<string, { blob: string; path: string; base?: boolean }>()
+  for (const { blob, path, base } of wanted)
+    if (blob !== null && (!byBlob.has(blob) || !base)) byBlob.set(blob, { blob, path, base })
+  const queue = [...byBlob.values()]
   const worker = async () => {
-    for (let blob = queue.shift(); blob !== undefined; blob = queue.shift())
+    for (let next = queue.shift(); next !== undefined; next = queue.shift())
       try {
-        texts.set(blob, await remote.readBlob(blob, signal))
+        texts.set(next.blob, await remote.readBlob(next.blob, signal, next.path))
       } catch (e) {
+        // A drive forgets old versions in time. The two sides then merge as if both were new.
+        if (next.base && e instanceof NotFoundError) continue
         queue.length = 0
         throw e
       }
@@ -99,16 +112,19 @@ async function readBlobs(
 export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
   const { remote, branch, local, base, include, merge, message, signal } = options
   const attempts = options.attempts ?? 3
+  const fileId = (text: string) => remote.fileId?.(text) ?? blobId(text)
   const baseFiles = new Map(Object.entries(base.files))
   const pulled = new Set<string>()
   const merged = new Map<string, C[]>()
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const head = await remote.head(branch, signal)
-    if (head === null && base.commit !== null)
+    if (head === null && base.commit !== null && baseFiles.size > 0)
       // Deleting every local file to match would be the wrong call; ask the user instead.
       throw new SyncError(
-        `The branch “${branch}” is gone from the repository. Reconnect to start syncing again.`,
+        remote.host === 'dropbox' || remote.host === 'googledrive'
+          ? 'The synced folder is empty or gone. Your files here are untouched. Restore it, or disconnect and connect again to send them.'
+          : `The branch “${branch}” is gone from the repository. Reconnect to start syncing again.`,
       )
     let remoteFiles: TreeFiles
     if (head === null) remoteFiles = new Map()
@@ -117,7 +133,7 @@ export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
 
     const localTexts = new Map([...(await local.read())].filter(([p]) => include(p)))
     const localBlobs = new Map<string, string>()
-    for (const [p, text] of localTexts) localBlobs.set(p, await blobId(text))
+    for (const [p, text] of localTexts) localBlobs.set(p, await fileId(text))
 
     const paths = new Set([...baseFiles.keys(), ...localBlobs.keys(), ...remoteFiles.keys()])
     const toApply: { path: string; content: string | null }[] = []
@@ -131,10 +147,13 @@ export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
     // Everything the loop below reads, downloaded first and several at a time.
     const texts = await readBlobs(
       remote,
-      changed.flatMap(({ b, l, r }) => (l === b ? [r] : r === b ? [] : [b, r])),
+      changed.flatMap(({ path, b, l, r }) => {
+        const theirs = { blob: r, path }
+        return l === b ? [theirs] : r === b ? [] : [{ blob: b, path, base: true }, theirs]
+      }),
       signal,
     )
-    const read = (blob: string | null) => (blob === null ? null : texts.get(blob)!)
+    const read = (blob: string | null) => (blob === null ? null : (texts.get(blob) ?? null))
 
     for (const { path, b, l, r } of changed) {
       if (l === b) {
@@ -147,7 +166,7 @@ export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
         const out = await merge({ path, base: read(b), ours, theirs: read(r) })
         merged.set(path, out.conflicts ?? [])
         if (out.content !== ours) toApply.push({ path, content: out.content })
-        const outBlob = out.content === null ? null : await blobId(out.content)
+        const outBlob = out.content === null ? null : await fileId(out.content)
         if (outBlob !== r) toPush.push({ path, content: out.content, previousBlob: r })
       }
     }
@@ -168,7 +187,7 @@ export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
     const files = new Map(remoteFiles)
     for (const c of toPush)
       if (c.content === null) files.delete(c.path)
-      else files.set(c.path, await blobId(c.content))
+      else files.set(c.path, await fileId(c.content))
     return {
       base: { commit, files: Object.fromEntries(files) },
       pulled: [...pulled],
