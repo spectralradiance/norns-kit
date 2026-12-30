@@ -1,6 +1,8 @@
 export {
   connect,
+  connectDrive,
   detectHost,
+  isDrive,
   knownHost,
   parseRepoUrl,
   remoteFor,
@@ -8,6 +10,9 @@ export {
   type Connection,
   type RemoteConfig,
 } from './connect.ts'
+export { dropbox, type DropboxOptions } from './dropbox.ts'
+export { googleDrive, type GoogleDriveOptions } from './googleDrive.ts'
+export { startSignIn, type DriveKind, type OAuthClient, type SignIn } from './oauth.ts'
 export { blobId, fromBase64, toBase64 } from './encoding.ts'
 export { forgejo, type ForgejoOptions } from './forgejo.ts'
 export { github, type GitHubOptions } from './github.ts'
@@ -22,6 +27,7 @@ export {
   SyncError,
   type CommitInput,
   type FileChange,
+  type GitHostKind,
   type HostKind,
   type Remote,
   type RepoInfo,

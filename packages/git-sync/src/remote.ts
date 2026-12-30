@@ -4,7 +4,9 @@
  * ordinary Git either way, so the user can clone it or move it to another host at any time.
  */
 
-export type HostKind = 'github' | 'gitlab' | 'forgejo'
+export type GitHostKind = 'github' | 'gitlab' | 'forgejo'
+/** A Git host, or a cloud drive whose folder stands in for a repository (drive.ts). */
+export type HostKind = GitHostKind | 'dropbox' | 'googledrive'
 
 export interface RepoInfo {
   host: HostKind
@@ -43,7 +45,9 @@ export interface Remote {
   head(branch: string, signal?: AbortSignal): Promise<string | null>
   /** Every file in a commit. */
   tree(commit: string, signal?: AbortSignal): Promise<TreeFiles>
-  readBlob(blob: string, signal?: AbortSignal): Promise<string>
+  readBlob(blob: string, signal?: AbortSignal, path?: string): Promise<string>
+  /** The ID this remote gives a file with this text. Leave it out for Git's own blob ID. */
+  fileId?(text: string): Promise<string>
   /**
    * Commits the changes on top of `parent` and moves the branch to it. Throws ConflictError
    * if the branch has moved past `parent` (or a file changed under us), so the caller can

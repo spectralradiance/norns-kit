@@ -1,20 +1,25 @@
+import { dropbox } from './dropbox.ts'
 import { forgejo } from './forgejo.ts'
 import { github } from './github.ts'
 import { gitlab } from './gitlab.ts'
+import { googleDrive } from './googleDrive.ts'
 import type { Fetch } from './http.ts'
-import { SyncError, type HostKind, type Remote, type RepoInfo } from './remote.ts'
+import type { DriveKind, OAuthClient } from './oauth.ts'
+import { SyncError, type GitHostKind, type HostKind, type Remote, type RepoInfo } from './remote.ts'
 
 /** Everything needed to reach a repository again, apart from the token. Safe to store. */
 export interface RemoteConfig {
   host: HostKind
   /** "https://github.com", "https://codeberg.org", ... */
   origin: string
-  /** "owner/repo", or "group/subgroup/project" on GitLab. */
+  /** "owner/repo", or "group/subgroup/project" on GitLab; the folder's name on a cloud drive. */
   path: string
+  /** The app's registration with the cloud drive. */
+  client?: OAuthClient
 }
 
 /** Hosts known without asking them. */
-const KNOWN: Record<string, HostKind> = {
+const KNOWN: Record<string, GitHostKind> = {
   'github.com': 'github',
   'gitlab.com': 'gitlab',
   'codeberg.org': 'forgejo',
@@ -62,7 +67,7 @@ export function parseRepoUrl(input: string): { origin: string; path: string } {
 }
 
 /** The API a well-known host speaks, without asking it; null for any other host. */
-export function knownHost(origin: string): HostKind | null {
+export function knownHost(origin: string): GitHostKind | null {
   try {
     return KNOWN[new URL(origin).hostname] ?? null
   } catch {
@@ -75,7 +80,7 @@ export async function detectHost(
   origin: string,
   token: string,
   fetchFn: Fetch = (...args) => fetch(...args),
-): Promise<HostKind> {
+): Promise<GitHostKind> {
   const known = knownHost(origin)
   if (known) return known
   const probe = async (url: string, headers: Record<string, string> = {}) => {
@@ -110,6 +115,12 @@ export function remoteFor(config: RemoteConfig, token: string, fetchFn?: Fetch):
       return gitlab({ origin: config.origin, path: config.path, token, fetch: fetchFn })
     case 'forgejo':
       return forgejo({ origin: config.origin, owner, repo, token, fetch: fetchFn })
+    case 'dropbox':
+    case 'googledrive': {
+      if (!config.client) throw new SyncError('Sign in to the drive again.')
+      const options = { client: config.client, token, folder: config.path, fetch: fetchFn }
+      return config.host === 'dropbox' ? dropbox(options) : googleDrive(options)
+    }
   }
 }
 
@@ -139,8 +150,26 @@ export async function connect(url: string, token: string, fetchFn?: Fetch): Prom
   return { config, remote, info }
 }
 
+/** Whether a remote is a cloud drive rather than a Git host. */
+export const isDrive = (host: HostKind): host is DriveKind =>
+  host === 'dropbox' || host === 'googledrive'
+
+/** Connects to a folder in a cloud drive, with the token a sign-in (oauth.ts) ended with. */
+export async function connectDrive(
+  kind: DriveKind,
+  client: OAuthClient,
+  token: string,
+  folder: string,
+  fetchFn?: Fetch,
+): Promise<Connection> {
+  const origin = kind === 'dropbox' ? 'https://www.dropbox.com' : 'https://drive.google.com'
+  const config: RemoteConfig = { host: kind, origin, path: folder, client }
+  const remote = remoteFor(config, token, fetchFn)
+  return { config, remote, info: await remote.info() }
+}
+
 /** Where to make a token for this repository, and what to give it. */
-export function tokenHelp(config: Pick<RemoteConfig, 'host' | 'origin'>): {
+export function tokenHelp(config: { host: GitHostKind; origin: string }): {
   url: string
   steps: string
 } {
