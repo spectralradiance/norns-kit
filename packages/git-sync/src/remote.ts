@@ -46,6 +46,12 @@ export interface Remote {
   /** Every file in a commit. */
   tree(commit: string, signal?: AbortSignal): Promise<TreeFiles>
   readBlob(blob: string, signal?: AbortSignal, path?: string): Promise<string>
+  /**
+   * Many blobs in few requests, by ID, for hosts that can. A blob it couldn't get is left out,
+   * and read with `readBlob` instead. At most `batch` are asked for at once.
+   */
+  readonly batch?: number
+  readBlobs?(blobs: string[], signal?: AbortSignal): Promise<Map<string, string>>
   /** The ID this remote gives a file with this text. Leave it out for Git's own blob ID. */
   fileId?(text: string): Promise<string>
   /**

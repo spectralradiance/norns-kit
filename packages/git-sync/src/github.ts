@@ -1,5 +1,5 @@
-import { encodePath, fromBase64, toBase64 } from './encoding.ts'
-import { failure, requester, type Fetch } from './http.ts'
+import { blobId, encodePath, fromBase64, toBase64 } from './encoding.ts'
+import { failure, READ_MS, requester, type Fetch } from './http.ts'
 import { ConflictError, HostError, type Remote, type RepoInfo, type TreeFiles } from './remote.ts'
 
 export interface GitHubOptions {
@@ -76,6 +76,37 @@ export function github(options: GitHubOptions): Remote {
       if (r.encoding !== 'base64')
         throw new HostError(`Unexpected blob encoding ${r.encoding}`, 200)
       return fromBase64(r.content)
+    },
+
+    batch: 100,
+
+    // One GraphQL question for a hundred files: a first sync of a large library would otherwise
+    // pass the number of requests GitHub allows in a minute.
+    async readBlobs(blobs, signal) {
+      const objects = blobs.map(
+        (id, i) => `b${i}: object(oid: ${JSON.stringify(id)}) { ... on Blob { text isTruncated } }`,
+      )
+      const query = `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { ${objects.join(' ')} } }`
+      const r = await http.json<{
+        data?: {
+          repository?: Record<string, { text?: string | null; isTruncated?: boolean } | null> | null
+        } | null
+      }>(`${apiBase.replace(/\/v3$/, '')}/graphql`, {
+        method: 'POST',
+        // A question, though a POST, so it gets no longer than any other download.
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(READ_MS)])
+          : AbortSignal.timeout(READ_MS),
+        body: JSON.stringify({ query, variables: { owner, repo } }),
+      })
+      const found = new Map<string, string>()
+      for (const [i, id] of blobs.entries()) {
+        const blob = r.data?.repository?.[`b${i}`]
+        // GitHub guesses the text's encoding; the ID says whether it guessed right.
+        if (typeof blob?.text === 'string' && !blob.isTruncated && (await blobId(blob.text)) === id)
+          found.set(id, blob.text)
+      }
+      return found
     },
 
     async commit({ branch, parent, message, changes }, signal) {

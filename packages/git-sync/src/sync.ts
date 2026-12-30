@@ -1,5 +1,6 @@
 import { blobId } from './encoding.ts'
 import {
+  AuthError,
   ConflictError,
   NotFoundError,
   SyncError,
@@ -59,6 +60,8 @@ export interface SyncOptions<C> {
   /** Times to pull and retry when someone pushes between our pull and our push. */
   attempts?: number
   signal?: AbortSignal
+  /** Called as files arrive from the repository, to show how far a long download is. */
+  onProgress?: (done: number, total: number) => void
 }
 
 export interface SyncResult<C> {
@@ -73,23 +76,52 @@ export interface SyncResult<C> {
 
 /** Enough to hide the wait for each reply, and well under what hosts allow at once. */
 const DOWNLOADS = 8
+const BATCHES = 4
 
 /** The text of each blob, by its ID. The first failure stops the rest and is thrown. */
 async function readBlobs(
   remote: Remote,
   wanted: { blob: string | null; path: string; base?: boolean }[],
   signal?: AbortSignal,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<Map<string, string>> {
   const texts = new Map<string, string>()
   // By blob; one that is also someone's current text must be there, whatever its other use.
   const byBlob = new Map<string, { blob: string; path: string; base?: boolean }>()
   for (const { blob, path, base } of wanted)
     if (blob !== null && (!byBlob.has(blob) || !base)) byBlob.set(blob, { blob, path, base })
-  const queue = [...byBlob.values()]
+  const total = byBlob.size
+  const progress = () => onProgress?.(texts.size, total)
+  if (total) progress()
+
+  const { batch = 0 } = remote
+  // Not worth it for a file or two.
+  if (remote.readBlobs && batch && total > DOWNLOADS) {
+    const ids = [...byBlob.keys()]
+    const batches: string[][] = []
+    for (let i = 0; i < ids.length; i += batch) batches.push(ids.slice(i, i + batch))
+    const fetchBatches = async () => {
+      for (let next = batches.shift(); next !== undefined; next = batches.shift())
+        try {
+          for (const [id, text] of await remote.readBlobs!(next, signal)) texts.set(id, text)
+          progress()
+        } catch (e) {
+          // Whatever a batch didn't bring is read one by one below, which says what is wrong.
+          if (e instanceof AuthError || signal?.aborted) {
+            batches.length = 0
+            throw e
+          }
+        }
+    }
+    await Promise.all(Array.from({ length: BATCHES }, fetchBatches))
+  }
+
+  const queue = [...byBlob.values()].filter(({ blob }) => !texts.has(blob))
   const worker = async () => {
     for (let next = queue.shift(); next !== undefined; next = queue.shift())
       try {
         texts.set(next.blob, await remote.readBlob(next.blob, signal, next.path))
+        progress()
       } catch (e) {
         // A drive forgets old versions in time. The two sides then merge as if both were new.
         if (next.base && e instanceof NotFoundError) continue
@@ -152,6 +184,7 @@ export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
         return l === b ? [theirs] : r === b ? [] : [{ blob: b, path, base: true }, theirs]
       }),
       signal,
+      options.onProgress,
     )
     const read = (blob: string | null) => (blob === null ? null : (texts.get(blob) ?? null))
 

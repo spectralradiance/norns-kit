@@ -52,7 +52,8 @@ savedBase = result.base
 One call pulls what changed, merges files changed on both sides with your `merge` (you know
 your file format; the package doesn't), and pushes this device's changes as one commit. Files
 are compared by Git blob ID, so only changed files are downloaded. If someone pushes in
-between, it pulls and tries again. If the branch disappears it stops rather than deleting the
+between, it pulls and tries again. From GitHub they come a hundred to a request, and `onProgress`
+says how far a long download is. If the branch disappears it stops rather than deleting the
 local files.
 
 For plain text such as Markdown notes, `textMerge` (or `mergeText(base, ours, theirs)`) merges

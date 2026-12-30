@@ -2,6 +2,11 @@ import { AuthError, HostError, NotFoundError } from './remote.ts'
 
 export type Fetch = typeof fetch
 
+/** A host that hasn't answered by now won't; without a limit, a dropped connection hangs a sync. */
+export const READ_MS = 45_000
+/** A first push can carry a whole library over a slow line. */
+const WRITE_MS = 5 * 60_000
+
 export interface Requester {
   /** JSON from the host; throws the matching SyncError on failure. */
   json<T>(url: string, init?: RequestInit & { signal?: AbortSignal }): Promise<T>
@@ -40,9 +45,15 @@ export function requester(
   headers: Record<string, string>,
   fetchFn: Fetch = (...args) => fetch(...args),
 ): Requester {
-  const raw = (url: string, init: RequestInit = {}) =>
-    fetchFn(url, {
+  const late = (e: unknown) =>
+    e instanceof DOMException && e.name === 'TimeoutError'
+      ? new HostError(`${hostName} didn’t answer in time.`, 0)
+      : e
+  const raw = (url: string, init: RequestInit = {}) => {
+    const limit = AbortSignal.timeout(init.body ? WRITE_MS : READ_MS)
+    return fetchFn(url, {
       ...init,
+      signal: init.signal ? AbortSignal.any([init.signal, limit]) : limit,
       // Never send or store credentials in the browser's HTTP cache.
       cache: 'no-store',
       headers: {
@@ -50,6 +61,14 @@ export function requester(
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers as Record<string, string> | undefined),
       },
+    }).catch((e: unknown) => {
+      throw late(e)
+    })
+  }
+  /** The limit covers the body too, which can stall after the headers came. */
+  const body = <T>(reading: Promise<T>) =>
+    reading.catch((e: unknown) => {
+      throw late(e)
     })
 
   return {
@@ -57,18 +76,18 @@ export function requester(
     async json<T>(url: string, init?: RequestInit) {
       const res = await raw(url, init)
       if (!res.ok) throw await failure(hostName, res)
-      return (await res.json()) as T
+      return (await body(res.json())) as T
     },
     async jsonOrNull<T>(url: string, init?: RequestInit, nullOn: number[] = []) {
       const res = await raw(url, init)
       if (res.status === 404 || nullOn.includes(res.status)) return null
       if (!res.ok) throw await failure(hostName, res)
-      return (await res.json()) as T
+      return (await body(res.json())) as T
     },
     async text(url: string, init?: RequestInit) {
       const res = await raw(url, init)
       if (!res.ok) throw await failure(hostName, res)
-      return res.text()
+      return body(res.text())
     },
   }
 }

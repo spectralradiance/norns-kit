@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { blobId, toBase64 } from './encoding.ts'
 import { fakeFetch, json } from './fakeFetch.ts'
 import { forgejo } from './forgejo.ts'
@@ -44,6 +44,42 @@ describe('GitHub', () => {
       [`GET ${GH}/git/ref/heads/main`]: () => json({ message: 'Git Repository is empty.' }, 409),
     })
     expect(await r.head('main')).toBeNull()
+  })
+
+  it('reads many files in one request, leaving out any that came back wrong', async () => {
+    const [one, two, three] = await Promise.all(['one', 'zwei', 'three'].map(blobId))
+    const { remote: r, calls } = githubRemote({
+      'POST https://api.github.com/graphql': () =>
+        json({
+          data: {
+            repository: {
+              b0: { text: 'one', isTruncated: false },
+              b1: { text: 'garbled', isTruncated: false },
+              b2: { text: 'three', isTruncated: true },
+            },
+          },
+        }),
+    })
+    expect(await r.readBlobs!([one!, two!, three!])).toEqual(new Map([[one, 'one']]))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.body).toMatchObject({ variables: { owner: 'me', repo: 'library' } })
+  })
+
+  it('gives up on a host that never answers', async () => {
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(AbortSignal.abort(new DOMException('late', 'TimeoutError')))
+    try {
+      const r = github({
+        owner: 'me',
+        repo: 'library',
+        token: 'tok',
+        fetch: (_, init) => Promise.reject(init!.signal!.reason as Error),
+      })
+      await expect(r.head('main')).rejects.toThrow('GitHub didn’t answer in time')
+    } finally {
+      timeout.mockRestore()
+    }
   })
 
   it('lists files, skipping folders', async () => {

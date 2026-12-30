@@ -186,6 +186,38 @@ describe('sync', () => {
     expect(most).toBe(8)
   })
 
+  it('downloads in batches where the host can, and reads what a batch missed one by one', async () => {
+    const remote = new MemoryRemote()
+    const files = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [`items/${i}.json`, `text ${i}`]),
+    )
+    await remote.push(files)
+    const single = vi.spyOn(remote, 'readBlob')
+    let asked = 0
+    const readBlobs = async (ids: string[]) => {
+      // The second batch fails, and every other one is a file short.
+      if (++asked === 2) throw new Error('dropped')
+      return new Map(ids.slice(1).map((id) => [id, remote.blobs.get(id)!]))
+    }
+    const seen: [number, number][] = []
+    const a = new Device()
+    await sync({
+      remote: Object.assign(remote, { batch: 10, readBlobs }),
+      branch: 'main',
+      base: a.base,
+      include: (path) => path.startsWith('items/'),
+      local: a,
+      merge: joinMerge,
+      message: 'test',
+      onProgress: (done, total) => seen.push([done, total]),
+    })
+    expect(asked).toBe(3)
+    expect(single).toHaveBeenCalledTimes(12)
+    expect(Object.fromEntries(a.files)).toEqual(files)
+    expect(seen[0]).toEqual([0, 30])
+    expect(seen.at(-1)).toEqual([30, 30])
+  })
+
   it('leaves files outside `include` alone on both sides', async () => {
     const remote = new MemoryRemote()
     await remote.push({ 'README.md': 'hello' })
