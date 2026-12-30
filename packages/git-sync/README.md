@@ -62,7 +62,9 @@ changed the same or neighbouring lines, this device's lines are kept, and each s
 reported as a `TextConflict` with the other side's lines, so the app can keep them where the
 user will find them. A file deleted on one side and edited on the other is kept with the edits.
 
-Only text files sync: keep images and other binary files out with `include`.
+Only text files sync: keep images and other binary files out with `include`. On GitHub,
+`remote.binary` lists, stores and reads files of any kind beside them, for the app to pass on as it
+likes. `maxBytes` is the longest it takes, so cut a longer file into parts.
 
 ## Cloud drives
 

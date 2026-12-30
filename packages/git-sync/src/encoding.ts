@@ -1,6 +1,10 @@
 /** UTF-8 text ↔ base64, which the host APIs use for file contents. */
 export function toBase64(text: string): string {
-  const bytes = new TextEncoder().encode(text)
+  return bytesToBase64(new TextEncoder().encode(text))
+}
+
+export function bytesToBase64(data: ArrayBuffer | Uint8Array): string {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
   let binary = ''
   for (let i = 0; i < bytes.length; i += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -18,8 +22,9 @@ export function fromBase64(b64: string): string {
  * The ID Git gives a file with this text: SHA-1 of "blob <size>\0<bytes>". Comparing it with
  * a tree's entries tells what changed without downloading anything.
  */
-export async function blobId(text: string): Promise<string> {
-  const body = new TextEncoder().encode(text)
+export async function blobId(content: string | ArrayBuffer): Promise<string> {
+  const body =
+    typeof content === 'string' ? new TextEncoder().encode(content) : new Uint8Array(content)
   const header = new TextEncoder().encode(`blob ${body.length}\0`)
   const bytes = new Uint8Array(header.length + body.length)
   bytes.set(header)

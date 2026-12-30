@@ -38,7 +38,39 @@ export interface CommitInput {
   changes: FileChange[]
 }
 
+/** A file in a commit, with its size in bytes. */
+export interface StoredFile {
+  path: string
+  blob: string
+  size: number
+}
+
+/**
+ * Files of any kind, which `sync` leaves alone as it holds and merges text. They're kept beside the
+ * text, one way at a time, so an app can hold only some of them on a device.
+ */
+export interface BinaryFiles {
+  /** The most bytes one stored file may have. Cut a longer one into parts. */
+  readonly maxBytes: number
+  list(commit: string, signal?: AbortSignal): Promise<StoredFile[]>
+  read(blob: string, signal?: AbortSignal): Promise<ArrayBuffer>
+  /** Sends a file's contents and gives their ID. In no commit until `add`. */
+  store(data: ArrayBuffer, signal?: AbortSignal): Promise<string>
+  /** Commits stored contents under these paths. Throws ConflictError as `commit` does. */
+  add(
+    input: {
+      branch: string
+      parent: string
+      message: string
+      files: Pick<StoredFile, 'path' | 'blob'>[]
+    },
+    signal?: AbortSignal,
+  ): Promise<string>
+}
+
 export interface Remote {
+  /** Missing where only text is supported so far. */
+  readonly binary?: BinaryFiles
   readonly host: HostKind
   info(signal?: AbortSignal): Promise<RepoInfo>
   /** The branch's latest commit, or null if it has none yet (an empty repository). */
@@ -77,8 +109,11 @@ export class NotFoundError extends SyncError {}
 /** Anything else the host answered: rate limits, outages, unexpected replies. */
 export class HostError extends SyncError {
   readonly status: number
-  constructor(message: string, status: number) {
+  /** Seconds to leave the host alone, when it said it has been asked too much. */
+  readonly retryAfter?: number
+  constructor(message: string, status: number, retryAfter?: number) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
 }

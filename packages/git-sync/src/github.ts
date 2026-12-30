@@ -1,4 +1,4 @@
-import { blobId, encodePath, fromBase64, toBase64 } from './encoding.ts'
+import { blobId, bytesToBase64, encodePath, fromBase64, toBase64 } from './encoding.ts'
 import { failure, READ_MS, requester, type Fetch } from './http.ts'
 import { ConflictError, HostError, type Remote, type RepoInfo, type TreeFiles } from './remote.ts'
 
@@ -24,6 +24,50 @@ export function github(options: GitHubOptions): Remote {
     { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
     options.fetch,
   )
+
+  /** Commits files onto `parent` and moves the branch to it. */
+  const land = async (
+    { branch, parent, message }: { branch: string; parent: string; message: string },
+    files: { path: string; sha?: string | null; content?: string }[],
+    signal?: AbortSignal,
+  ): Promise<string> => {
+    const parentCommit = await http.json<{ tree: { sha: string } }>(
+      `${base}/git/commits/${parent}`,
+      { signal },
+    )
+    const tree = await http.json<{ sha: string }>(`${base}/git/trees`, {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        base_tree: parentCommit.tree.sha,
+        tree: files.map((f) => ({ mode: '100644', type: 'blob', ...f })),
+      }),
+    })
+    const commit = await http.json<{ sha: string }>(`${base}/git/commits`, {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ message, tree: tree.sha, parents: [parent] }),
+    })
+    const res = await http.raw(`${base}/git/refs/heads/${encodePath(branch)}`, {
+      method: 'PATCH',
+      signal,
+      body: JSON.stringify({ sha: commit.sha, force: false }),
+    })
+    // 422: "Update is not a fast forward", someone pushed first.
+    if (res.status === 422) throw new ConflictError('Someone pushed to the repository first.')
+    if (!res.ok) throw await failure('GitHub', res)
+    return commit.sha
+  }
+
+  const entries = async (commit: string, signal?: AbortSignal) => {
+    const r = await http.json<{
+      tree: { path: string; type: string; sha: string; size?: number }[]
+      truncated: boolean
+    }>(`${base}/git/trees/${commit}?recursive=1`, { signal })
+    if (r.truncated)
+      throw new HostError('The repository has too many files for GitHub to list at once.', 200)
+    return r.tree.filter((e) => e.type === 'blob')
+  }
 
   return {
     host: 'github',
@@ -57,15 +101,38 @@ export function github(options: GitHubOptions): Remote {
     },
 
     async tree(commit, signal) {
-      const r = await http.json<{
-        tree: { path: string; type: string; sha: string }[]
-        truncated: boolean
-      }>(`${base}/git/trees/${commit}?recursive=1`, { signal })
-      if (r.truncated)
-        throw new HostError('The repository has too many files for GitHub to list at once.', 200)
-      return new Map(
-        r.tree.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]),
-      ) as TreeFiles
+      return new Map((await entries(commit, signal)).map((e) => [e.path, e.sha])) as TreeFiles
+    },
+
+    binary: {
+      // GitHub refuses files over 100 MB, and requests well under that.
+      maxBytes: 20 * 1024 * 1024,
+      async list(commit, signal) {
+        return (await entries(commit, signal)).map((e) => ({
+          path: e.path,
+          blob: e.sha,
+          size: e.size ?? 0,
+        }))
+      },
+      read: (blob, signal) =>
+        http.bytes(`${base}/git/blobs/${blob}`, {
+          signal,
+          headers: { Accept: 'application/vnd.github.raw+json' },
+        }),
+      async store(data, signal) {
+        const r = await http.json<{ sha: string }>(`${base}/git/blobs`, {
+          method: 'POST',
+          signal,
+          body: JSON.stringify({ content: bytesToBase64(data), encoding: 'base64' }),
+        })
+        return r.sha
+      },
+      add: ({ files, ...to }, signal) =>
+        land(
+          to,
+          files.map((f) => ({ path: f.path, sha: f.blob })),
+          signal,
+        ),
     },
 
     async readBlob(blob, signal) {
@@ -129,36 +196,13 @@ export function github(options: GitHubOptions): Remote {
         if (rest.length === 0) return parent
       }
 
-      const parentCommit = await http.json<{ tree: { sha: string } }>(
-        `${base}/git/commits/${parent}`,
-        { signal },
+      return land(
+        { branch, parent, message },
+        rest.map((c) =>
+          c.content === null ? { path: c.path, sha: null } : { path: c.path, content: c.content },
+        ),
+        signal,
       )
-      const tree = await http.json<{ sha: string }>(`${base}/git/trees`, {
-        method: 'POST',
-        signal,
-        body: JSON.stringify({
-          base_tree: parentCommit.tree.sha,
-          tree: rest.map((c) =>
-            c.content === null
-              ? { path: c.path, mode: '100644', type: 'blob', sha: null }
-              : { path: c.path, mode: '100644', type: 'blob', content: c.content },
-          ),
-        }),
-      })
-      const commit = await http.json<{ sha: string }>(`${base}/git/commits`, {
-        method: 'POST',
-        signal,
-        body: JSON.stringify({ message, tree: tree.sha, parents: [parent] }),
-      })
-      const res = await http.raw(`${base}/git/refs/heads/${encodePath(branch)}`, {
-        method: 'PATCH',
-        signal,
-        body: JSON.stringify({ sha: commit.sha, force: false }),
-      })
-      // 422: "Update is not a fast forward", someone pushed first.
-      if (res.status === 422) throw new ConflictError('Someone pushed to the repository first.')
-      if (!res.ok) throw await failure('GitHub', res)
-      return commit.sha
     },
   }
 }

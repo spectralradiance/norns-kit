@@ -1,5 +1,11 @@
 import { blobId } from './encoding.ts'
-import { ConflictError, NotFoundError, type Remote, type TreeFiles } from './remote.ts'
+import {
+  ConflictError,
+  NotFoundError,
+  type BinaryFiles,
+  type Remote,
+  type TreeFiles,
+} from './remote.ts'
 
 /**
  * A repository in memory, for tests in this package and in apps. It refuses a commit whose
@@ -10,6 +16,7 @@ export class MemoryRemote implements Remote {
   readonly blobs = new Map<string, string>()
   readonly commits = new Map<string, TreeFiles>()
   readonly branches = new Map<string, string>()
+  readonly bytes = new Map<string, ArrayBuffer>()
   private count = 0
   /** Runs before each commit lands, to simulate someone else pushing first. */
   beforeCommit: (() => Promise<void>) | null = null
@@ -59,6 +66,38 @@ export class MemoryRemote implements Remote {
     this.commits.set(id, files)
     this.branches.set(branch, id)
     return id
+  }
+
+  readonly binary: BinaryFiles = {
+    maxBytes: 1000,
+    list: async (commit) =>
+      [...(await this.tree(commit))].map(([path, blob]) => ({
+        path,
+        blob,
+        size: this.bytes.get(blob)?.byteLength ?? this.blobs.get(blob)?.length ?? 0,
+      })),
+    read: async (blob) => {
+      const data = this.bytes.get(blob)
+      if (!data) throw new NotFoundError(`No blob ${blob}`)
+      return data
+    },
+    store: async (data) => {
+      const id = await blobId(data)
+      this.bytes.set(id, data)
+      return id
+    },
+    add: async ({ branch, parent, files: added }) => {
+      const hook = this.beforeCommit
+      this.beforeCommit = null
+      if (hook) await hook()
+      if (this.branches.get(branch) !== parent) throw new ConflictError('Branch moved')
+      const files = new Map(this.commits.get(parent))
+      for (const { path, blob } of added) files.set(path, blob)
+      const id = `commit-${++this.count}`
+      this.commits.set(id, files)
+      this.branches.set(branch, id)
+      return id
+    },
   }
 
   /** The text of every file on a branch. */

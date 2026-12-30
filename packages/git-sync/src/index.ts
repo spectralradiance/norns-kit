@@ -25,12 +25,14 @@ export {
   HostError,
   NotFoundError,
   SyncError,
+  type BinaryFiles,
   type CommitInput,
   type FileChange,
   type GitHostKind,
   type HostKind,
   type Remote,
   type RepoInfo,
+  type StoredFile,
   type TreeFiles,
 } from './remote.ts'
 export { mergeText, textMerge, type TextConflict } from './mergeText.ts'

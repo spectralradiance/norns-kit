@@ -65,6 +65,40 @@ describe('GitHub', () => {
     expect(calls[0]?.body).toMatchObject({ variables: { owner: 'me', repo: 'library' } })
   })
 
+  it('stores, commits and reads files of any kind', async () => {
+    const data = new Uint8Array([0, 255, 128, 7]).buffer
+    const { remote: r, calls } = githubRemote({
+      [`POST ${GH}/git/blobs`]: () => json({ sha: 'b9' }, 201),
+      [`GET ${GH}/git/blobs/b9`]: () => new Response(data),
+      [`GET ${GH}/git/commits/c1`]: () => json({ tree: { sha: 't1' } }),
+      [`POST ${GH}/git/trees`]: () => json({ sha: 't2' }),
+      [`POST ${GH}/git/commits`]: () => json({ sha: 'c2' }),
+      [`PATCH ${GH}/git/refs/heads/main`]: () => json({}),
+    })
+    const { binary } = r
+    expect(await binary!.store(data)).toBe('b9')
+    expect(calls[0]?.body).toEqual({ content: 'AP+ABw==', encoding: 'base64' })
+    expect(new Uint8Array(await binary!.read('b9'))).toEqual(new Uint8Array(data))
+    const files = [{ path: 'books/a.epub', blob: 'b9' }]
+    expect(await binary!.add({ branch: 'main', parent: 'c1', message: 'm', files })).toBe('c2')
+    expect(calls[3]?.body).toEqual({
+      base_tree: 't1',
+      tree: [{ path: 'books/a.epub', mode: '100644', type: 'blob', sha: 'b9' }],
+    })
+  })
+
+  it('tells “slow down” from “not allowed”', async () => {
+    const answer = (message: string, headers?: Record<string, string>) =>
+      githubRemote({
+        [`GET ${GH}/git/ref/heads/main`]: () => json({ message }, 403, headers),
+      }).remote.head('main')
+    await expect(answer('No access')).rejects.toBeInstanceOf(AuthError)
+    await expect(answer('Wait', { 'retry-after': '30' })).rejects.toMatchObject({ retryAfter: 30 })
+    await expect(
+      answer('You have exceeded a secondary rate limit', { 'x-ratelimit-remaining': '4000' }),
+    ).rejects.toMatchObject({ retryAfter: 60 })
+  })
+
   it('gives up on a host that never answers', async () => {
     const timeout = vi
       .spyOn(AbortSignal, 'timeout')

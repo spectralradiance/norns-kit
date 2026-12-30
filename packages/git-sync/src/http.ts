@@ -13,6 +13,8 @@ export interface Requester {
   /** Like json, but resolves to null on 404 (and on the statuses listed). */
   jsonOrNull<T>(url: string, init?: RequestInit, nullOn?: number[]): Promise<T | null>
   text(url: string, init?: RequestInit): Promise<string>
+  /** For long downloads, so given as long as an upload. */
+  bytes(url: string, init?: RequestInit): Promise<ArrayBuffer>
   /** The raw response, for adapters that read headers or handle statuses themselves. */
   raw(url: string, init?: RequestInit): Promise<Response>
 }
@@ -30,11 +32,25 @@ export async function hostMessage(res: Response): Promise<string> {
   return res.statusText
 }
 
+function retryAfter(res: Response, message: string): number | undefined {
+  if (res.status !== 403 && res.status !== 429) return undefined
+  const asked = Number(res.headers.get('retry-after'))
+  if (asked > 0) return asked
+  if (res.headers.get('x-ratelimit-remaining') === '0') {
+    const reset = Number(res.headers.get('x-ratelimit-reset'))
+    return Math.max(60, reset - Date.now() / 1000)
+  }
+  return res.status === 429 || /rate limit/i.test(message) ? 60 : undefined
+}
+
 export async function failure(hostName: string, res: Response): Promise<Error> {
   const message = await hostMessage(res)
   if (res.status === 401) return new AuthError(`${hostName} didn’t accept the token (${message}).`)
   // GitHub answers 403 both for "not allowed" and for "rate limited".
-  if (res.status === 403 && res.headers.get('x-ratelimit-remaining') !== '0')
+  const wait = retryAfter(res, message)
+  if (wait !== undefined)
+    return new HostError(`${hostName} asked to slow down (${message}).`, res.status, wait)
+  if (res.status === 403)
     return new AuthError(`The token isn’t allowed to do this on ${hostName} (${message}).`)
   if (res.status === 404) return new NotFoundError(`${hostName} found nothing there (${message}).`)
   return new HostError(`${hostName} answered ${res.status}: ${message}`, res.status)
@@ -49,8 +65,8 @@ export function requester(
     e instanceof DOMException && e.name === 'TimeoutError'
       ? new HostError(`${hostName} didn’t answer in time.`, 0)
       : e
-  const raw = (url: string, init: RequestInit = {}) => {
-    const limit = AbortSignal.timeout(init.body ? WRITE_MS : READ_MS)
+  const raw = (url: string, init: RequestInit = {}, ms = init.body ? WRITE_MS : READ_MS) => {
+    const limit = AbortSignal.timeout(ms)
     return fetchFn(url, {
       ...init,
       signal: init.signal ? AbortSignal.any([init.signal, limit]) : limit,
@@ -88,6 +104,11 @@ export function requester(
       const res = await raw(url, init)
       if (!res.ok) throw await failure(hostName, res)
       return body(res.text())
+    },
+    async bytes(url: string, init?: RequestInit) {
+      const res = await raw(url, init, WRITE_MS)
+      if (!res.ok) throw await failure(hostName, res)
+      return body(res.arrayBuffer())
     },
   }
 }
