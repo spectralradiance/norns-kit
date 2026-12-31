@@ -66,6 +66,29 @@ Only text files sync: keep images and other binary files out with `include`. On 
 `remote.binary` lists, stores and reads files of any kind beside them, for the app to pass on as it
 likes. `maxBytes` is the longest it takes, so cut a longer file into parts.
 
+## Keep in step
+
+`SyncController` does the rest of what an app needs: it keeps the connection, waits for a pause after
+each change, runs one sync at a time, and says how it's going. The app gives it a `store` for the
+connection, the token and the conflicts, and a function that runs one `sync`:
+
+```ts
+import { sync, SyncController, syncInBrowser } from '@norn-apps/git-sync'
+
+const controller = new SyncController({
+  store, // load, save, loadToken, saveToken, loadConflicts, saveConflicts
+  sync: (run) => sync({ ...run, include, local, merge, message: 'Update from my app' }),
+})
+await controller.load()
+await controller.connect(url, token) // or connectDrive(...)
+controller.schedule() // after each change
+void syncInBrowser(controller) // in a page: on launch, on return, on leaving, every five minutes
+```
+
+`subscribe` and `getSnapshot` fit React's `useSyncExternalStore`. If a file changes between being
+read and written, have `local.apply` throw `LocalChangedError`, and the sync runs again shortly.
+Disconnecting forgets the token but keeps the conflicts, which hold what a merge left out.
+
 ## Cloud drives
 
 | Drive | Adapter | Notes |

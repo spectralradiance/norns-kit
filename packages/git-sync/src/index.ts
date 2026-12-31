@@ -10,6 +10,18 @@ export {
   type Connection,
   type RemoteConfig,
 } from './connect.ts'
+export {
+  LocalChangedError,
+  SyncController,
+  syncInBrowser,
+  type SyncControllerOptions,
+  type SyncRepo,
+  type SyncRun,
+  type SyncSaved,
+  type SyncSnapshot,
+  type SyncStatus,
+  type SyncStore,
+} from './controller.ts'
 export { dropbox, type DropboxOptions } from './dropbox.ts'
 export { googleDrive, type GoogleDriveOptions } from './googleDrive.ts'
 export { startSignIn, type DriveKind, type OAuthClient, type SignIn } from './oauth.ts'
