@@ -228,6 +228,29 @@ describe('sync', () => {
     expect(a.files.has('README.md')).toBe(false)
   })
 
+  it('refuses to empty the repository when every file here is gone', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'one', 'items/2.json': 'two' })
+    await run(remote, a)
+    a.files.clear()
+    await expect(run(remote, a)).rejects.toThrow(SyncError)
+    expect(await remote.files()).toEqual({ 'items/1.json': 'one', 'items/2.json': 'two' })
+
+    // Once anything is back, a missing file is a deleted one again.
+    a.files.set('items/1.json', 'one')
+    await run(remote, a)
+    expect(await remote.files()).toEqual({ 'items/1.json': 'one' })
+  })
+
+  it('has nothing to refuse when both sides were emptied', async () => {
+    const remote = new MemoryRemote()
+    const a = new Device({ 'items/1.json': 'one' })
+    await run(remote, a)
+    await remote.push({ 'items/1.json': null })
+    a.files.clear()
+    expect(await run(remote, a)).toMatchObject({ pulled: [], pushed: [] })
+  })
+
   it('refuses to wipe the library when the branch disappears', async () => {
     const remote = new MemoryRemote()
     const a = new Device({ 'items/1.json': 'one' })

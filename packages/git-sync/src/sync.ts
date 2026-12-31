@@ -164,6 +164,11 @@ export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
     else remoteFiles = new Map([...(await remote.tree(head, signal))].filter(([p]) => include(p)))
 
     const localTexts = new Map([...(await local.read())].filter(([p]) => include(p)))
+    if (localTexts.size === 0 && baseFiles.size > 0 && remoteFiles.size > 0)
+      // Far likelier a folder that isn't there than every file deleted at once.
+      throw new SyncError(
+        'None of the synced files are on this device any more, so nothing was synced or deleted. Put them back, or disconnect and connect again to download them.',
+      )
     const localBlobs = new Map<string, string>()
     for (const [p, text] of localTexts) localBlobs.set(p, await fileId(text))
 
