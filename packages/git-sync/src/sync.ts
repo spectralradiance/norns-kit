@@ -78,6 +78,26 @@ export interface SyncResult<C> {
 const DOWNLOADS = 8
 const BATCHES = 4
 
+/** Losing fewer files than this is an everyday deletion, however few there are. */
+const MANY = 20
+
+/**
+ * How many of the files that were on both sides have gone from one, if that is most of them; or 0.
+ * Far likelier storage that was cleared than that many deletions between two syncs. A file that is
+ * there under another name was moved, and isn't gone.
+ */
+function mostGone(base: Map<string, string>, from: TreeFiles, other: TreeFiles): number {
+  const contents = new Set(from.values())
+  let shared = 0
+  let gone = 0
+  for (const [path, blob] of base) {
+    if (!other.has(path)) continue
+    shared++
+    if (!from.has(path) && !contents.has(blob)) gone++
+  }
+  return gone >= MANY && gone > shared / 2 ? gone : 0
+}
+
 /** The text of each blob, by its ID. The first failure stops the rest and is thrown. */
 async function readBlobs(
   remote: Remote,
@@ -171,6 +191,17 @@ export async function sync<C>(options: SyncOptions<C>): Promise<SyncResult<C>> {
       )
     const localBlobs = new Map<string, string>()
     for (const [p, text] of localTexts) localBlobs.set(p, await fileId(text))
+
+    const goneHere = mostGone(baseFiles, localBlobs, remoteFiles)
+    if (goneHere)
+      throw new SyncError(
+        `Most of the synced files (${goneHere}) are missing from this device, so nothing was synced or deleted. Put them back, or disconnect and connect again to download them.`,
+      )
+    const goneThere = mostGone(baseFiles, remoteFiles, localBlobs)
+    if (goneThere)
+      throw new SyncError(
+        `Most of the synced files (${goneThere}) were deleted from the repository or folder this syncs with, so nothing was synced or deleted here. To send this device’s copies back, disconnect and connect again.`,
+      )
 
     const paths = new Set([...baseFiles.keys(), ...localBlobs.keys(), ...remoteFiles.keys()])
     const toApply: { path: string; content: string | null }[] = []

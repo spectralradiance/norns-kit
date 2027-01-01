@@ -242,6 +242,64 @@ describe('sync', () => {
     expect(await remote.files()).toEqual({ 'items/1.json': 'one' })
   })
 
+  /** Two devices in step, with enough files that losing most of them is no everyday deletion. */
+  async function inStep() {
+    const remote = new MemoryRemote()
+    const all = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [`items/${i}.json`, `book ${i}`]),
+    )
+    const a = new Device(all)
+    const b = new Device()
+    await run(remote, a)
+    await run(remote, b)
+    return { remote, all, a, b }
+  }
+
+  it('refuses to send deletions when most files here are gone, even with a few new ones', async () => {
+    const { remote, all, a, b } = await inStep()
+    a.files = new Map([['items/new.json', 'opened since']])
+    await expect(run(remote, a)).rejects.toThrow('missing from this device')
+    expect(await remote.files()).toEqual(all)
+
+    // Connecting again starts from nothing, and brings them back.
+    a.base = EMPTY_BASE
+    await run(remote, a)
+    expect(Object.fromEntries(a.files)).toEqual({ ...all, 'items/new.json': 'opened since' })
+    await run(remote, b)
+    expect(b.files.size).toBe(31)
+  })
+
+  it('refuses to delete most files here when another device emptied the repository', async () => {
+    const { remote, all, b } = await inStep()
+    // As a device with an older version of this package could.
+    await remote.commit({
+      branch: 'main',
+      parent: await remote.head('main'),
+      message: 'Emptied',
+      changes: Object.keys(all).map((path) => ({ path, content: null, previousBlob: null })),
+    })
+    await expect(run(remote, b)).rejects.toThrow('deleted from the repository')
+    expect(Object.fromEntries(b.files)).toEqual(all)
+
+    // Connecting again sends this device's copies back.
+    b.base = EMPTY_BASE
+    await run(remote, b)
+    expect(await remote.files()).toEqual(all)
+  })
+
+  it('still syncs deleting some files, and moving every one', async () => {
+    const { remote, a, b } = await inStep()
+    for (let i = 0; i < 12; i++) a.files.delete(`items/${i}.json`)
+    await run(remote, a)
+    await run(remote, b)
+    expect(b.files.size).toBe(18)
+
+    a.files = new Map([...a.files].map(([p, text]) => [p.replace('items/', 'items/moved/'), text]))
+    await run(remote, a)
+    await run(remote, b)
+    expect(b.files).toEqual(a.files)
+  })
+
   it('has nothing to refuse when both sides were emptied', async () => {
     const remote = new MemoryRemote()
     const a = new Device({ 'items/1.json': 'one' })
