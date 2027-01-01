@@ -1,0 +1,45 @@
+{
+  "name": "@norn-apps/ai-core",
+  "version": "0.0.0",
+  "description": "What the Norn apps share for AI: tools an assistant can use, one history of what it did, and a server that offers an app's tools to Claude",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spectralradiance/norns-kit.git",
+    "directory": "packages/ai-core"
+  },
+  "keywords": [
+    "ai",
+    "mcp",
+    "tools",
+    "local-first"
+  ],
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "LICENSE",
+    "LICENSE-EXCEPTION"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "devDependencies": {
+    "@norn-apps/config": "*"
+  }
+}

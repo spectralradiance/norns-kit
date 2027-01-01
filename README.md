@@ -16,6 +16,7 @@ look, and the roadmap.
 | [`@norn-apps/atproto-lexicons`](packages/atproto-lexicons) | Draft AT Protocol record types (`app.skuldr.*`) | [On npm](https://www.npmjs.com/package/@norn-apps/atproto-lexicons) |
 | [`@norn-apps/speech`](packages/speech) | Read-aloud: sentence splitting and a Web Speech speaker | [On npm](https://www.npmjs.com/package/@norn-apps/speech) |
 | [`@norn-apps/speech-kokoro`](packages/speech-kokoro) | Kokoro neural voices on the device (WebGPU or CPU) for `@norn-apps/speech` | [On npm](https://www.npmjs.com/package/@norn-apps/speech-kokoro) |
+| [`@norn-apps/ai-core`](packages/ai-core) | AI for the apps: tools, one history, and a server that lets Claude use them | Not published yet |
 | `@norn-apps/formats` | Highlight export, deep links, share URL | Planned |
 | `@norn-apps/fetch` | SSRF-safe fetch, Readability extraction | Planned |
 | `@norn-apps/atproto` | OAuth client, identity, instance picker | Planned |
