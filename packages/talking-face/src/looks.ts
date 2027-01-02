@@ -1,5 +1,6 @@
 // The angel isn't one person. It passes slowly between three looks, and everything about each of
 // them wanders a little meanwhile, so that it's never quite the same twice.
+import type { Person } from './shapes/people.ts'
 
 /** How often what floats is a rune, kana, a digit, a sign, or a letter of some alphabet. */
 type Symbols = [number, number, number, number, number]
@@ -70,6 +71,8 @@ const NOWHERE: Scenery = {
 }
 
 export interface Look {
+  /** Whose bones its head has, and how much of each. */
+  bones: Record<Person, number>
   scenery: Scenery
   /** Of what's around it. */
   tints: [Color, Color, Color]
@@ -120,6 +123,8 @@ export interface Look {
   symbols: Symbols
 }
 
+const NOBODY = { angel: 0, hel: 0, code: 0, shell: 0, signal: 0, human: 0 }
+
 /** Those it passes between by itself, in the order they come, and then those it has to be asked for. */
 export const LOOKS = ['code', 'shell', 'signal', 'hel'] as const
 const COMING = 3
@@ -128,6 +133,7 @@ export type LookName = (typeof LOOKS)[number]
 export const looks: Record<LookName, Look> = {
   // Blue, smooth and bright, with light pouring down it.
   code: {
+    bones: { ...NOBODY, code: 1 },
     width: 1,
     eyes: 1,
     chin: 0.5,
@@ -169,6 +175,7 @@ export const looks: Record<LookName, Look> = {
   },
   // Violet over sea green, with hair cut in points, and partly not there.
   shell: {
+    bones: { ...NOBODY, shell: 1 },
     width: 0.96,
     eyes: 0.9,
     chin: 1,
@@ -210,6 +217,7 @@ export const looks: Record<LookName, Look> = {
   },
   // Rose and amber among wires, with one long lock, as if badly tuned in.
   signal: {
+    bones: { ...NOBODY, signal: 1 },
     width: 1.03,
     eyes: 1.16,
     chin: 0.3,
@@ -251,6 +259,7 @@ export const looks: Record<LookName, Look> = {
   },
   // Frost and violet, with hair to her waist. One side of her lives and the other doesn't.
   hel: {
+    bones: { ...NOBODY, hel: 1 },
     width: 1.09,
     eyes: 0.94,
     chin: 0.85,
@@ -294,6 +303,7 @@ export const looks: Record<LookName, Look> = {
 
 /** What they have in common, whose heads are their own. */
 const plain = {
+  bones: { ...NOBODY, human: 1 },
   width: 1,
   eyes: 1,
   chin: 0,
@@ -419,6 +429,8 @@ export const others: Record<'wolf' | 'serpent' | 'robot' | 'human', Look> = {
 /** Whichever of its looks the angel has now, it has wings, and some of what's around that one. */
 const winged = (look: Look): Look => ({
   ...look,
+  // Its own face, with something of each.
+  bones: between(look.bones, { ...NOBODY, angel: 1 }, 0.72, () => 1),
   scenery: {
     ...NOWHERE,
     wings: 1,

@@ -1,8 +1,8 @@
 # @norn-apps/talking-face
 
 A face drawn in characters, which breaks up a little as it talks: an angel made of light, a human, a
-wolf, a serpent or a robot, each in a place of its own. Its mouth follows a voice by the sound alone, so any voice and any language will do. Nothing is recorded, and it has
-no dependencies.
+wolf, a serpent or a robot, each in a place of its own. Its mouth follows a voice by the sound alone, so any voice and any language will do. Nothing is recorded, and it its one
+dependency is three.js, which is fetched only when a solid head is first shown.
 
 ```tsx
 import { createVoice } from '@norn-apps/talking-face'
@@ -29,7 +29,23 @@ face.remove()
 | `doing`  | `resting`, `listening` (turns to you), `thinking` (looks away, and runes run down it) or `speaking` |
 | `glitch` | 0 for none, to 1. By default 0.5                                                                    |
 | `scene`  | Another canvas for what's around it to fill: see _Looks_                                            |
+| `flat`   | `true` for the first heads, drawn from simple shapes, without three.js                              |
+| `steady` | `true` keeps its distance and brings up no signs, for when it matters most to be clear              |
 | `lines`  | How many lines of characters it's made of. By default 64                                            |
+
+## The heads
+
+They're solid, each with its own bones, hair and eyes, drawn by the graphics card and then turned into
+characters. People share one mesh, so any of them can become another. When something is said with force it
+leans in, and now and then, while it listens or thinks, one of its eyes is looked at from near by. Where
+there's no graphics card, the flat heads are drawn instead.
+
+Signs come up among the characters as well, mostly with what's said with force: runes for Hel, Fenrir and
+Jörmungandr, and other figures for the rest (`src/signs.ts`).
+
+`scripts/shapes.mjs` makes the shapes of the people from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s
+base mesh, and Fenrir from [3d wolf](https://opengameart.org/content/3d-wolf) by NewDLC. Both are CC0. The
+serpent, the robot, the crown and all the hair are made in `src/shapes`.
 
 ## Hearing the voice
 
@@ -82,5 +98,6 @@ The angel passes slowly between three looks, `code`, `shell` and `signal`, with 
 half a minute for each. To have one of those as itself, give `look`, and when that changes it becomes the
 other over some seconds. `hel`, who is half alive, comes only when she's chosen.
 
-It never flashes. For people who've asked their computer for less motion, only the mouth and eyes move.
+It never flashes. For people who've asked their computer for less motion, only the mouth and eyes move,
+and there are no signs.
 Screen readers pass over it, so say what it's doing in words as well.

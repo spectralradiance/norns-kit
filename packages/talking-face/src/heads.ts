@@ -17,6 +17,10 @@ export interface Pose extends Mouth {
   /** Where it looks, from -1 to 1. */
   lookX: number
   lookY: number
+  /** How strongly it says something, for which it leans in, and how near one of its eyes is looked
+   * at, both from 0 to 1. Only solid heads do that. */
+  force?: number
+  near?: number
   look?: Look
 }
 

@@ -51,6 +51,10 @@
   "devDependencies": {
     "@norn-apps/config": "*",
     "@types/react": "^19.3.4",
+    "@types/three": "^0.188.0",
     "react": "^19.3.1"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
   }
 }

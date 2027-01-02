@@ -1,9 +1,11 @@
 import { disturb, type Frame, LAYERS } from './glitch.ts'
 import { floating, SIZES, type Floating } from './depth.ts'
-import { heads, type Kind, type Pose } from './heads.ts'
+import { heads, type Kind, Part, type Pose } from './heads.ts'
 import { type Look, lookAt, type LookName, looks, others, passing } from './looks.ts'
 import { look, picture, type Picture } from './light.ts'
 import { CLOSED, type Mouth, toward } from './mouth.ts'
+import { createSigns, how, inked, type Shown } from './signs.ts'
+import type { Solids } from './solid.ts'
 import { layer, type Layer, SPAN, linesOf, REMEMBERS, STEPS, surroundings } from './world.ts'
 
 export type Doing = 'resting' | 'listening' | 'thinking' | 'speaking'
@@ -23,6 +25,11 @@ export interface FaceOptions {
   /** For the angel: one of its looks. When this changes, it becomes the other over some seconds. By
    * default it passes slowly between them all. */
   look?: LookName
+  /** It keeps its distance, and no signs come up: for when it matters most to be clear. */
+  steady?: boolean
+  /** Drawn from simple shapes, as it was at first, and not as a solid. It's that way too where
+   * there's no graphics card to draw solids with. */
+  flat?: boolean
   /** For what's around it to fill more than its own canvas: one behind it, as large as that may be.
    * It stays where the face is, and is drawn as far as this goes. */
   scene?: HTMLCanvasElement | null
@@ -46,6 +53,8 @@ const LINES = 64
 const SLOWLY = 1 / 13
 /** About how many characters it's made of at most, which are larger when it fills a large place. */
 const MANY = 17_000
+/** Seconds for which an eye is looked into. */
+const NEARS = 7
 const SHEER = [0.3, 0.5, 0.78, 1]
 
 /**
@@ -77,6 +86,17 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
         scene?: HTMLCanvasElement
       }
     | undefined
+  /** Solid heads come when they're first asked for. Until then there's nothing. */
+  let solids: Solids | 'coming' | 'none' | undefined
+  let removed = false
+  const signs = createSigns()
+  let signed: readonly Shown[] = []
+  /** How open its mouth is lately, and how much more than that it is now. */
+  let usual = 0
+  let force = 0
+  /** Looking into its eye: how near, and when next. */
+  let near = 0
+  let nears = 12 + Math.random() * 20
   let blink = 2
   /** How far its streams have run, which isn't always as fast. */
   let flow = 50
@@ -96,6 +116,8 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     mouth = toward(mouth, now.mouth?.() ?? CLOSED, seconds)
     if (time > blink + 0.16) blink = time + 2 + Math.random() * 4.5
     const aim = aimOf(now.kind, now.doing ?? 'resting', still.matches ? 0 : time, mouth)
+    // Turned so that both her halves are seen.
+    if (!now.flat) aim.yaw += 0.24 * (pose.look?.dead ?? 0)
     const ease = 1 - Math.exp(-seconds / 0.35)
     for (const key of ['yaw', 'pitch', 'roll', 'lookX', 'lookY'] as const)
       pose[key] += (aim[key] - pose[key]) * ease
@@ -118,7 +140,51 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     if (by < 1 || !(cycles || still.matches)) its = passing(becoming.from, its, by, clock)
     if (!still.matches) flow += seconds * its.speed
     pose = { ...pose, look: its, ...mouth, eyes: time > blink ? 0.05 : 1 }
-    draw(still.matches ? 0 : (now.glitch ?? 0.5), time)
+    const calmly = still.matches || !!now.steady
+    usual += (mouth.open - usual) * (1 - Math.exp(-seconds / 1.6))
+    const strong = calmly ? 0 : Math.min(1, Math.max(0, (mouth.open - usual - 0.16) * 2.4))
+    force += (strong - force) * (1 - Math.exp(-seconds / (strong > force ? 0.16 : 0.7)))
+    // While it listens or thinks, now and then, slowly, and never while it speaks.
+    const intent = now.doing === 'listening' || now.doing === 'thinking'
+    if (time > nears + NEARS || (!intent && time > nears)) nears = time + 25 + Math.random() * 35
+    const into = intent && !calmly && time > nears ? 1 : 0
+    near += (into - near) * (1 - Math.exp(-seconds / (now.doing === 'speaking' ? 0.5 : 1.7)))
+    pose = { ...pose, force, near: near < 0.004 ? 0 : near }
+    const glitch = still.matches ? 0 : (now.glitch ?? 0.5)
+    const name = now.kind === 'angel' ? (now.look ?? 'angel') : now.kind
+    signed = signs.at(
+      time,
+      name,
+      force,
+      calmly ? 0 : now.doing === 'speaking' ? glitch * 1.6 : glitch,
+    )
+    draw(glitch, time)
+  }
+
+  /** Draws the head, if it's there yet. */
+  const see = (into: Picture, time: number) => {
+    if (now.flat || solids === 'none') {
+      look(into, heads[now.kind], pose, TALL)
+      return true
+    }
+    if (!solids) {
+      solids = 'coming'
+      void import('./solid.ts').then(
+        ({ createSolids }) => {
+          if (removed) return
+          try {
+            solids = createSolids()
+          } catch {
+            solids = 'none'
+          }
+        },
+        () => (solids = 'none'),
+      )
+    }
+    if (solids === 'coming') return false
+    if ((solids as Solids).look(into, now.kind, pose, TALL, time)) return true
+    solids = 'none'
+    return false
   }
 
   const draw = (glitch: number, time: number) => {
@@ -133,7 +199,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     const cellW = cellH / TALL
     const columns = Math.floor(wide / cellW)
     if (!view || view.columns !== columns || view.rows !== rows) view = picture(columns, rows)
-    look(view, heads[now.kind], pose, TALL)
+    if (!see(view, time)) return
 
     const style = getComputedStyle(canvas)
     const ink = style.color
@@ -168,6 +234,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       of('--face-ghost-1', '#ff4d8d'),
       of('--face-ghost-2', '#35c9ff'),
     ])
+    if (its.dead > 0.05) warm(context, view, made.slip, { cellW, cellH, much: its.dead, lightInk })
     const when = still.matches ? 0 : time
     shine(context, { w, h, high, time, cellH, lightInk, glitch })
     surround(context, { w, h, scale, wide, high, size, time: when, yaw: pose.yaw, lightInk, its })
@@ -258,6 +325,17 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     }
     write(context, front)
     context.restore()
+    drawSigns(context, signed, {
+      time,
+      wide,
+      high,
+      cellW,
+      cellH,
+      yaw: pose.yaw,
+      near,
+      tints,
+      lightInk,
+    })
     if (!fresh || !scene || !place || !face) return
     const [sw, sh] = [Math.round(place.width * scale), Math.round(place.height * scale)]
     if (scene.width !== sw || scene.height !== sh) [scene.width, scene.height] = [sw, sh]
@@ -281,11 +359,120 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       now = { ...now, ...changes }
     },
     remove() {
+      removed = true
+      if (typeof solids === 'object') solids.remove()
       cancelAnimationFrame(frame)
       if (around?.scene) wipe(around.scene)
     },
   }
 }
+
+/** What lives, beside what doesn't, has some blood in it. */
+function warm(
+  context: CanvasRenderingContext2D,
+  { columns, rows, part }: Picture,
+  slip: ArrayLike<number>,
+  {
+    cellW,
+    cellH,
+    much,
+    lightInk,
+  }: { cellW: number; cellH: number; much: number; lightInk: boolean },
+) {
+  context.save()
+  context.globalCompositeOperation = 'source-atop'
+  context.globalAlpha = 0.72 * Math.min(1, much)
+  context.fillStyle = lightInk ? 'hsl(346 72% 70%)' : 'hsl(346 60% 38%)'
+  const lives = (i: number) => part[i] === Part.skin || part[i] === Part.edge
+  for (let row = 0; row < rows; row++)
+    for (let column = 0; column < columns; column++) {
+      const from = column
+      while (column < columns && lives(row * columns + column)) column++
+      if (column > from)
+        context.fillRect((from + slip[row]) * cellW, row * cellH, (column - from) * cellW, cellH)
+    }
+  context.restore()
+}
+
+/** Signs, in characters on the same grid, with a glow. */
+function drawSigns(
+  context: CanvasRenderingContext2D,
+  signs: readonly Shown[],
+  {
+    time,
+    wide,
+    high,
+    cellW,
+    cellH,
+    yaw,
+    near,
+    tints,
+    lightInk,
+  }: {
+    time: number
+    wide: number
+    high: number
+    cellW: number
+    cellH: number
+    yaw: number
+    near: number
+    tints: string[]
+    lightInk: boolean
+  },
+) {
+  if (!signs.length || near > 0.3) return
+  const unit = Math.min(high, wide) / 2 / SPAN
+  context.save()
+  context.font = `${measured(context, cellW)}px ${FONT}`
+  context.textAlign = 'start'
+  context.textBaseline = 'middle'
+  for (const sign of signs) {
+    const { strength, drawn } = how(sign, time)
+    const turned = sign.on ? Math.sin(yaw) * 0.62 : Math.sin(yaw) * 0.1
+    const [x, y] = [
+      wide / 2 + (sign.x * (sign.on ? Math.cos(yaw) : 1) + turned) * unit,
+      high / 2 - sign.y * unit,
+    ]
+    const size = sign.size * unit
+    const thick = Math.max(0.09, (cellH * 0.34) / size)
+    context.fillStyle = vivid(tints[sign.tint], lightInk)
+    context.shadowColor = context.fillStyle
+    const marks: [x: number, y: number, ink: number][] = []
+    const aside = (wide % cellW) / 2
+    for (let row = Math.floor((y - size * 1.3) / cellH); row <= (y + size * 1.3) / cellH; row++)
+      for (
+        let column = Math.floor((x - size * 1.3) / cellW);
+        column <= (x + size * 1.3) / cellW;
+        column++
+      ) {
+        const [cx, cy] = [(column + 0.5) * cellW + aside, (row + 0.5) * cellH]
+        const ink = inked(sign.strokes, drawn, (cx - x) / size, (y - cy) / size, thick)
+        if (ink < 0.15) continue
+        marks.push([column * cellW + aside, row * cellH, ink])
+      }
+    // What's under it gives way, all of it first, or each would take from the one before.
+    context.shadowBlur = 0
+    context.globalCompositeOperation = 'destination-out'
+    context.globalAlpha = strength
+    for (const [left, top] of marks) context.fillRect(left - cellW * 0.6, top, cellW * 2.2, cellH)
+    context.globalCompositeOperation = 'source-over'
+    context.shadowBlur = lightInk ? cellH * 1.1 : 0
+    for (const [left, top, ink] of marks) {
+      // On a face, which is bright itself, it's lit from behind as well.
+      if (sign.on && ink > 0.4) {
+        context.globalAlpha = strength * ink * 0.62
+        context.fillRect(left, top, cellW, cellH)
+      }
+      context.globalAlpha = strength * ink
+      context.fillText(ink > 0.75 ? '#' : ink > 0.4 ? '+' : ':', left, top + cellH / 2)
+    }
+  }
+  context.restore()
+}
+
+/** The same hue, as bright as it gets. */
+const vivid = (color: string, lightInk: boolean) =>
+  color.replace(/hsl\(\s*([\d.-]+)[^)]*\)/, (_, hue) => `hsl(${hue} 100% ${lightInk ? 72 : 40}%)`)
 
 const wipe = (canvas: HTMLCanvasElement) =>
   canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height)
