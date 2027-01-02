@@ -447,10 +447,10 @@ function tinge(
   // Cold, and never one colour: she isn't painted in two.
   const cold = context.createLinearGradient(0, 0, 0, rows * cellH)
   for (const [at, color] of [
-    [0.2, [262, 44, 66]],
-    [0.5, [224, 48, 58]],
-    [0.75, [176, 42, 50]],
-    [1, [258, 40, 52]],
+    [0.2, [254, 46, 78]],
+    [0.5, [228, 52, 74]],
+    [0.75, [204, 46, 64]],
+    [1, [262, 42, 56]],
   ] as const)
     cold.addColorStop(at, colorOf(color, lightInk))
   context.fillStyle = cold

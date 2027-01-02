@@ -77,7 +77,11 @@ float iris(vec2 p, float size, float middle) {
 float person(float p, vec3 q, inout vec3 n) {
   vec3 o = vSame;
   float a = abs(q.x), b = abs(o.x);
-  if (p == EYE) return iris(q.xy - vec2(sign(q.x) * eye.x, eye.y) - gaze * vec2(.04, .025), .084, .026);
+  if (p == EYE) {
+    float seen = iris(q.xy - vec2(sign(q.x) * eye.x, eye.y) - gaze * vec2(.04, .025), .084, .026);
+    // Her living eye is clear, and nothing like the other.
+    return dead > .5 && q.x < 0. && seen == EYE ? MARK : seen;
+  }
   if (p != SKIN) return p == 10. ? EDGE : p;
   // Under hair it's hair too, where that grows.
   float round = atan(b, o.z + .1);
@@ -90,7 +94,7 @@ float person(float p, vec3 q, inout vec3 n) {
   if (b < .2 && o.y < -.3 && o.y > -.53 && o.z < .655 - b * .9) return DARK;
   if (bone) {
     vec2 e = vec2(a - eye.x, q.y - eye.y - .01);
-    if (length(e / vec2(.19, .18)) < 1.) return length(e - gaze * vec2(.03, 0.)) < .058 * (.4 + .6 * eyes) ? EYE : DARK;
+    if (length(e / vec2(.19, .18)) < 1.) return length(e - gaze * vec2(.03, 0.)) < .046 * (.4 + .6 * eyes) ? EYE : DARK;
     if (q.y < -.03 && q.y > -.22 && q.x < .03 + (-.03 - q.y) * .4) return DARK;
     if (q.x < .36 && abs(q.y + .425) < .1) return abs(q.y + .425) < .013 || sin(q.x * 68.) < -.5 ? DARK : TEETH;
     // Carved round the socket, and cracked into plates.
@@ -110,16 +114,19 @@ float person(float p, vec3 q, inout vec3 n) {
     if (lips < 1.) return EDGE;
   }
   if (dead > .5 && q.z > -.2) {
-    // The same cords, alight, and frost that creeps out over her from the bone.
-    float r = length(vec2(a - eye.x, q.y - eye.y - .01)), from = max(0., ragged - q.x);
-    float cord = smoothstep(.024, .006, braid(atan(q.y - eye.y, a - eye.x) * 4., r - .285, .042));
-    float wind = .44 + .1 * (q.y + .2) * (q.y + .2);
-    if (q.y < -.02 && q.y > -.66) cord = max(cord, smoothstep(.022, .006, braid(q.y * 14., a - wind, .04)));
+    // Marks beneath her living eye.
+    vec2 under = vec2(a - eye.x, eye.y - q.y);
+    if (length(under - vec2(0., .19)) < .021 || length(under - vec2(0., .255)) < .018 || length(under - vec2(0., .31)) < .015) return MARK;
+    // Cords wind down beside her face, alight, and frost creeps out over her from the bone.
+    float from = max(0., ragged - q.x);
+    float wind = .53 - .5 * max(0., -.1 - q.y) * max(0., -.1 - q.y);
+    float cord = q.y < .5 && q.y > -.72 ? smoothstep(.022, .006, braid(q.y * 15., a - wind, .036)) : 0.;
     vec2 w = q.xy * 5. + 1.6 * vec2(cloud(q.yx * 4. + 3.), cloud(q.xy * 4. + 11.));
     float vein = abs(cloud(w) - .5), fine = abs(cloud(w * 2.1 + 5.) - .5);
-    float frost = smoothstep(.06, .01, vein) * exp(-from * 3.2) + .6 * smoothstep(.05, .01, fine) * exp(-from * 6.);
+    float frost = smoothstep(.06, .01, vein) * exp(-from * 6.) + .6 * smoothstep(.05, .01, fine) * exp(-from * 13.);
     alight = max(cord * .8, frost);
-    tone = (.5 + .6 * cloud(q.xy * 8.)) * (1. - .8 * smoothstep(.05, .015, fine));
+    // Elsewhere her skin is smooth.
+    tone = .92 + .16 * cloud(q.xy * 6.);
   }
   if (o.z > .3 && abs(e.y - .165 + e.x * .12 + e.x * e.x * 1.6) < .02 && abs(e.x) < .13) return stubble > .5 ? DARK : EDGE;
   if (o.z > .3 && a / .04 + abs(q.y - .4) / .085 < star) return MARK;
@@ -230,8 +237,8 @@ void main() {
     float cave = clamp(1. - vDeep * 30., .35, 1.25);
     light = pow(shade, 1.12) * cave;
     // She's seen from out of the dark, and only her edges catch the light.
-    if (kind == 0 && dead > .5 && p != HAIR && (made == SKIN || made == EDGE)) light = (.06 + .5 * light * light + .3 * rim) * tone + alight * (.45 + .4 * shade);
-    if (made == EDGE) light *= .36;
+    if (kind == 0 && dead > .5 && p != HAIR && (made == SKIN || made == EDGE)) light = (.05 + .72 * pow(light, 1.5) + .25 * rim) * tone + alight * (.45 + .4 * shade);
+    if (made == EDGE) light *= kind == 0 && dead > .5 ? .2 : .36;
     else if (made == FUR) light *= p == FUR ? .95 : .66;
     else if (made == BONE) light = (.22 + .95 * pow(shade, 1.3)) * cave * tone;
     else if (made == HAIR) {

@@ -287,7 +287,9 @@ const angel: Head = {
     if (eye < 1) {
       if (pose.eyes < 0.3) return Part.dark
       const iris = hypot(x - (x < 0 ? -0.23 : 0.23) - pose.lookX * 0.04, ey - pose.lookY * 0.025)
-      return iris < 0.02 ? Part.dark : iris < 0.07 * look.eyes ? Part.eye : Part.teeth
+      // Hel's living eye isn't like the other.
+      const its = look.dead > 0.5 ? Part.mark : Part.eye
+      return iris < 0.02 ? Part.dark : iris < 0.07 * look.eyes ? its : Part.teeth
     }
     if (eye < 1.25 && ey > 0) return Part.dark
     if (look.star > 0.05 && abs(x) / 0.04 + abs(y - 0.37) / 0.085 < look.star) return Part.mark
