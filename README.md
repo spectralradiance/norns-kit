@@ -19,6 +19,7 @@ look, and the roadmap.
 | [`@norn-apps/speech-listen`](packages/speech-listen) | Listening on the device: notices someone talking and writes down what they said | Not published yet |
 | [`@norn-apps/ai-core`](packages/ai-core) | AI for the apps: models, tools, one history, and a server that lets Claude use them | Not published yet |
 | [`@norn-apps/markdown-editor`](packages/markdown-editor) | Markdown edited as it reads, as a React component and as CodeMirror extensions | Not published yet |
+| [`@norn-apps/talking-face`](packages/talking-face) | A face drawn in characters, whose mouth follows a voice as it's heard | Not published yet |
 | `@norn-apps/formats` | Highlight export, deep links, share URL | Planned |
 | `@norn-apps/fetch` | SSRF-safe fetch, Readability extraction | Planned |
 | `@norn-apps/atproto` | OAuth client, identity, instance picker | Planned |

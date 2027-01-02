@@ -1,0 +1,56 @@
+{
+  "name": "@norn-apps/talking-face",
+  "version": "0.0.0",
+  "description": "A face drawn in characters, an angel of light, a human, a wolf or a robot, whose mouth follows a voice as it's heard",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spectralradiance/norns-kit.git",
+    "directory": "packages/talking-face"
+  },
+  "keywords": [
+    "ascii-art",
+    "lip-sync",
+    "glitch",
+    "avatar",
+    "web-audio"
+  ],
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "LICENSE",
+    "LICENSE-EXCEPTION"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@norn-apps/config": "*",
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1"
+  }
+}

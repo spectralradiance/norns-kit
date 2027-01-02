@@ -1,0 +1,6 @@
+export { type Doing, type FaceOptions, type ShownFace, showFace } from './face.ts'
+export { HEADS, type Kind } from './heads.ts'
+export { type LookName, LOOKS } from './looks.ts'
+export { CLOSED, type Mouth } from './mouth.ts'
+export { createVoice, type Voice } from './voice.ts'
+export { PLAIN, type Sound, sounds } from './sound.ts'
