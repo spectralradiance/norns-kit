@@ -1,0 +1,79 @@
+{
+  "name": "@norn-apps/speech-listen",
+  "version": "0.0.0",
+  "description": "Listening for the Norn apps: notices when someone talks and writes down what they said, on the device, in a worker",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spectralradiance/norns-kit.git",
+    "directory": "packages/speech-listen"
+  },
+  "keywords": [
+    "speech-to-text",
+    "whisper",
+    "dictation",
+    "webgpu"
+  ],
+  "sideEffects": [
+    "./dist/worker.js",
+    "./dist/mic.js",
+    "./src/worker.ts",
+    "./src/mic.ts"
+  ],
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "LICENSE",
+    "LICENSE-EXCEPTION"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "default": "./dist/worker.js"
+    },
+    "./mic": {
+      "types": "./dist/mic.d.ts",
+      "default": "./dist/mic.js"
+    },
+    "./local": {
+      "types": "./dist/local.d.ts",
+      "default": "./dist/local.js"
+    },
+    "./models": {
+      "types": "./dist/modelFiles.d.ts",
+      "default": "./dist/modelFiles.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.5.1",
+    "@norn-apps/speech-kokoro": "^0.2.0"
+  },
+  "devDependencies": {
+    "@norn-apps/config": "*",
+    "vite": "^8.0.0"
+  },
+  "peerDependencies": {
+    "vite": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  }
+}
