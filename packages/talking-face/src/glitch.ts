@@ -121,7 +121,7 @@ export function disturb(
         for (let l = 0; l < LAYERS; l++) lines[l] += ' '
         continue
       } else if (
-        (made === Part.skin || made === Part.hair) &&
+        (made === Part.skin || made === Part.hair || made === Part.bone) &&
         chance(row, column, beat) < (swept ? 0.45 : 0.012 * glitch) * (glitch ? 1 : 0)
       ) {
         strays.push({ row, column, rune: runeAt(column, row, beat), strength: 0.9 })

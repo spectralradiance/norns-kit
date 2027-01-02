@@ -142,7 +142,7 @@ export const looks: Record<LookName, Look> = {
   },
   // Frost and violet, with hair to her waist. One side of her lives and the other doesn't.
   hel: {
-    width: 0.97,
+    width: 1.09,
     eyes: 0.94,
     chin: 0.85,
     fringe: 0.88,

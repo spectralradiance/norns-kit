@@ -59,6 +59,8 @@ export function look(into: Picture, head: Head, pose: Pose, tall: number): void 
     : (lit: number, fill: number, rim: number) =>
         0.08 + 0.78 * lit ** 1.35 + 0.24 * fill ** 2 + 0.3 * rim
 
+  // Darker where it frames bone.
+  const hair = 1.1 - 0.5 * (pose.look?.dead ?? 0)
   const across = (column: number) => ((column - columns / 2) / size) * SPAN
   const up = (row: number) => ((rows / 2 - row) * tall * SPAN) / size
   // First a few at a time, as far as all of them can go without touching it: most of the way.
@@ -119,8 +121,8 @@ export function look(into: Picture, head: Head, pose: Pose, tall: number): void 
       const rim = (1 - facing) ** 3
       light[i] = Math.min(
         1,
-        shade(lit, fill, rim) * (made === Part.edge ? 0.4 : made === Part.hair ? 1.1 : 1) +
-          (made === Part.hair ? 0.12 : 0),
+        shade(lit, fill, rim) * (made === Part.edge ? 0.4 : made === Part.hair ? hair : 1) +
+          (made === Part.hair ? hair * 0.11 : made === Part.bone ? 0.34 : 0),
       )
     }
 }

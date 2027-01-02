@@ -22,7 +22,16 @@ export interface Pose extends Mouth {
 }
 
 /** What a point of a head is made of. */
-export const Part = { none: 0, skin: 1, eye: 2, dark: 3, teeth: 4, edge: 5, hair: 6 } as const
+export const Part = {
+  none: 0,
+  skin: 1,
+  eye: 2,
+  dark: 3,
+  teeth: 4,
+  edge: 5,
+  hair: 6,
+  bone: 7,
+} as const
 
 export interface Head {
   /** How it holds itself: turned a little to one side. */
@@ -177,10 +186,12 @@ const angel: Head = {
     d = join(d, ball(a - 0.05, y + 0.19, z - 0.61, 0.035), 0.04)
     d = join(d, egg(x, y + 0.43, z - 0.48, 0.15, 0.1 + pose.open * 0.05, 0.1), 0.07)
     d = join(d, rod(x, y, z, [0, -0.55, -0.2], [0, -1.5, -0.3], 0.21, 0.25), 0.1)
-    return min(d, hair)
+    d = min(d, hair)
+    return look.dead > 0.02 ? min(d, crownOf(x, y, z) + (1 - look.dead) * 0.3) : d
   },
   paint(x, y, z, pose) {
     const look = pose.look ?? looks.code
+    if (look.dead > 0.5 && crownOf(x, y, z) < 0.016) return Part.bone
     if (hairOf(x, y, z, look) < 0.016) {
       // Strands, falling from its parting, which is in the middle of long hair.
       const from = x + 0.16 * (1 - look.long)
@@ -202,7 +213,7 @@ const angel: Head = {
         return Part.teeth
       }
       if (abs(x - 0.03 - 0.012 * Math.sin(y * 31)) < 0.014) return Part.dark
-      return Part.skin
+      return Part.bone
     }
     const eye = oval(ex, ey - ex * 0.16, 0.135 * look.eyes, 0.01 + 0.068 * look.eyes * pose.eyes)
     if (eye < 1) {
@@ -222,6 +233,18 @@ const angel: Head = {
     }
     return oval(x, mouthY, wide + 0.03, tall + 0.04) < 1 ? Part.edge : Part.skin
   },
+}
+
+/** A thin band, with points that rise from it. */
+function crownOf(x: number, y: number, z: number) {
+  const a = abs(x)
+  // Out of reach of most of it.
+  if (y < 0.3) return 0.34 - y
+  const band = hypot(hypot(x, z + 0.1) - 0.7, y - 0.6) - 0.03
+  const middle = rod(a, y, z, [0, 0.6, 0.6], [0, 1.03, 0.52], 0.042, 0.008)
+  const next = rod(a, y, z, [0.3, 0.6, 0.53], [0.35, 0.95, 0.47], 0.036, 0.008)
+  const last = rod(a, y, z, [0.55, 0.6, 0.33], [0.65, 0.88, 0.29], 0.032, 0.008)
+  return min(band, middle, next, last)
 }
 
 /** Full on top, and down past its cheeks to its chin, where it turns in. */
