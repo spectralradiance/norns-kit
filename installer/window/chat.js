@@ -349,7 +349,7 @@ function drawSettings() {
     make('p', {
       className: 'quiet',
       textContent:
-        'What Valkyrie keeps back from AI, such as money and meetings, is kept back here too; that’s chosen in Valkyrie. Documents that seem to have a password or card number in them are left out. Skuldr’s private contacts can be looked up, but not their email addresses. Fylgja is private, and can’t be asked.',
+        'What Valkyrie keeps back from AI, such as money, meetings and contacts, is kept back here too; that’s chosen in Valkyrie. Documents that seem to have a password or card number in them are left out. Fylgja is private, and can’t be asked.',
     }),
     make('ul', {}, ...apps),
     make('h2', { textContent: 'Model' }),
