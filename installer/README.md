@@ -9,6 +9,9 @@ have, and puts it in when you close the app. So restarting an app is all there i
 notification says when there's something to restart for. An app that doesn't build keeps the version
 it has. Opening it from the Start menu shows how things stand.
 
+It also keeps going what an app does while it's closed, such as Urdr's sharing with your phone and
+tablet. An app that has such a part names it as `background` in [apps.ts](apps.ts).
+
 Work that isn't committed is left out, in `norns-kit` too: an app that uses packages from there is
 built with what's committed of them, and again when they change. What's installed in each folder's
 `node_modules` is used as it is.

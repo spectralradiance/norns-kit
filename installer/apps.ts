@@ -19,6 +19,8 @@ export interface App {
   uncommitted?: string[]
   /** Written beside its package before building. */
   extra?: Record<string, string>
+  /** What it does while it's closed: a script among its files. See background.ts. */
+  background?: string
   /** It tells Windows that it's called by its program's path, as its shortcut then has to. */
   namedByPath?: boolean
 }
@@ -38,6 +40,7 @@ export const APPS: App[] = [
     icon: 'desktop/icon.png',
     // The free books, which are made by a script.
     uncommitted: ['public/library'],
+    background: 'dist-desktop/background.js',
   },
   {
     id: 'verdandi',

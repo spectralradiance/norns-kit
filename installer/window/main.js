@@ -11,11 +11,13 @@ import {
   shell,
 } from 'electron'
 import { APPS, INSTALLED, UPDATER } from '../apps.ts'
+import { Background } from '../background.ts'
 import { Updates } from './updates.js'
 
 /**
  * Updates the Norn apps. With --background, as it's begun when you sign in, it has no window until
- * it's opened again: it builds what's newly committed and puts it in when its app is closed.
+ * it's opened again: it builds what's newly committed and puts it in when its app is closed, and it
+ * keeps going what apps do while they're closed.
  * --quit ends that. With --shortcuts it only puts what's installed in the Start menu, and itself
  * among what Windows starts.
  *
@@ -117,8 +119,15 @@ if (process.argv.includes('--shortcuts')) {
 
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
-    if (background) updates.watch()
-    else open()
+    if (!background) return open()
+    updates.watch()
+    const closed = new Background(APPS, {
+      appData: app.getPath('appData'),
+      documents: app.getPath('documents'),
+      music: app.getPath('music'),
+    })
+    closed.watch()
+    app.on('will-quit', () => closed.stop())
   })
 } else app.quit()
 
