@@ -133,7 +133,7 @@ function plot(on: Layer, x: number, y: number, char: string, tint: number, s: nu
   if (column < 0 || column >= columns || row < 0 || row >= rows) return
   const i = row * columns + column
   if (s < on.strength[i]) return
-  on.strength[i] = s
+  on.strength[i] = min(1, s)
   on.tint[i] = tint
   on.char[i] = char
 }

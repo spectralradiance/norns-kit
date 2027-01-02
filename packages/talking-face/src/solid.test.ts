@@ -3,6 +3,7 @@ import { Part } from './heads.ts'
 import { picture } from './light.ts'
 import { automaton, crown, fenrir, jormungandr } from './shapes/beasts.ts'
 import type { Solid } from './shapes/clay.ts'
+import { bustOf, DRAWN, faceOf, hairOf as drawnHairOf, WORN } from './shapes/drawn.ts'
 import { hairOf } from './shapes/hair.ts'
 import { folk, PEOPLE } from './shapes/people.ts'
 import { gather } from './solid.ts'
@@ -78,4 +79,21 @@ test('small things are not lost among what is around them', () => {
   expect(into.light[0]).toBeCloseTo(0.8)
   expect(into.part[1]).toBe(Part.none)
   expect(into.light[1]).toBe(0)
+})
+
+test('those who were first drawn have large eyes, faces of their own, and hair that leaves them free', () => {
+  const faces = DRAWN.map(faceOf)
+  for (const [n, who] of DRAWN.entries()) {
+    const face = faces[n]
+    for (const solid of [face, drawnHairOf(who), bustOf(who), WORN[who]?.()])
+      if (solid) sound(solid)
+    const eye = [...face.part.keys()].filter((i) => face.part[i] === Part.eye)
+    const xs = eye.map((i) => face.position[i * 3]).filter((x) => x > 0)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(0.2)
+    // Between the eyes and the chin there's no hair.
+    const hair = drawnHairOf(who).position
+    for (let i = 0; i < hair.length; i += 3)
+      if (hair[i + 2] > 0.4 && Math.abs(hair[i]) < 0.25) expect(hair[i + 1]).toBeGreaterThan(-0.1)
+    for (const other of faces.slice(0, n)) expect(face.position).not.toEqual(other.position)
+  }
 })

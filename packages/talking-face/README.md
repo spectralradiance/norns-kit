@@ -48,7 +48,9 @@ Signs come up among the characters as well, mostly with what's said with force: 
 Jörmungandr, and other figures for the rest (`src/signs.ts`).
 
 `scripts/shapes.mjs` makes the shapes of the people from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s
-base mesh, and Fenrir from [3d wolf](https://opengameart.org/content/3d-wolf) by NewDLC. Both are CC0. The
+base mesh, and Fenrir from [3d wolf](https://opengameart.org/content/3d-wolf) by NewDLC. Both are CC0. `scripts/drawn.mjs` makes the faces of Rei,
+Motoko and Lain from [early samples of VRoid Studio](https://opengameart.org/content/vroid-studio-cc0-models) by the
+VRoid Project, which are CC0 too. Their hair is made in `src/shapes/drawn.ts`. The
 serpent, the robot, the crown and all the hair are made in `src/shapes`.
 
 ## Hearing the voice

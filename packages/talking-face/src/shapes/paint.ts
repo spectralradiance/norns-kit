@@ -29,7 +29,7 @@ varying vec3 vRest, vSame, vNormal, vAt;
 uniform int kind;
 uniform vec2 gaze;
 uniform vec3 eye, one;
-uniform float away, eyes, open, teeth, wide, near, hard, dark, star, traces, seams, dead, stubble;
+uniform float lips, away, eyes, open, teeth, wide, near, hard, dark, star, traces, seams, dead, stubble;
 
 const float SKIN = 1., EYE = 2., DARK = 3., TEETH = 4., EDGE = 5., HAIR = 6., BONE = 7., FUR = 8., MARK = 9.;
 
@@ -213,6 +213,26 @@ float robot(float p, vec3 q) {
   return SKIN;
 }
 
+/** As if drawn: an eye has a dark rim, a dark middle and a glint, and a mouth is a line. */
+float drawn(float p, vec3 q) {
+  if (p == EYE) {
+    if (eyes < .3) return DARK;
+    vec2 e = vec2(q.x - sign(q.x) * eye.x, q.y - eye.y) - gaze * vec2(.035, .02);
+    if (length(e - vec2(-.045, .05)) < .034) return TEETH;
+    float r = length(e / one.xy);
+    if (length(e / vec2(.03, .042)) < 1.) return DARK;
+    tone = e.y > .035 ? .5 : e.y < -.03 ? 1.25 : .9;
+    return r > .95 ? DARK : EYE;
+  }
+  if (p == SKIN) {
+    if (open < .05 && abs(q.x) < one.z && abs(q.y - lips + .1 * q.x * q.x) < .011 && q.z > .4) return DARK;
+    // Painted lips, for who has them.
+    if (one.z > .1 && q.z > .4 && length(vec2(q.x / .1, (q.y - lips) / (.045 + .05 * open))) < 1.) return EDGE;
+    if (seams > .05 && q.z < .5 && abs(q.y + .8) < .016) return DARK;
+  }
+  return p;
+}
+
 void main() {
   vec3 n = normalize(vNormal);
   if (!gl_FrontFacing) n = -n;
@@ -223,10 +243,12 @@ void main() {
     if (kind == 0) made = person(p, q, n);
     else if (kind == 1) made = wolf(p, q);
     else if (kind == 2) made = serpent(p, q, n);
-    else made = robot(p, q);
+    else if (kind == 3) made = robot(p, q);
+    else made = drawn(p, q);
   }
   float light;
-  if (made == EYE || made == TEETH || made == MARK) light = .8;
+  if (kind == 4 && made == EYE) light = .8 * tone;
+  else if (made == EYE || made == TEETH || made == MARK) light = .8;
   else if (made == DARK) light = .04;
   else {
     vec3 L = normalize(vec3(-.42 - .44 * hard, .56 - .2 * hard, .714 - .28 * hard));
@@ -238,13 +260,16 @@ void main() {
     light = pow(shade, 1.12) * cave;
     // She's seen from out of the dark, and only her edges catch the light.
     if (kind == 0 && dead > .5 && p != HAIR && (made == SKIN || made == EDGE)) light = (.05 + .72 * pow(light, 1.5) + .25 * rim) * tone + alight * (.45 + .4 * shade);
-    if (made == EDGE) light *= kind == 0 && dead > .5 ? .2 : .36;
+    // Light and shade meet at a line, and each is nearly even.
+    if (kind == 4 && p != HAIR && p != BONE) light = (.56 + .44 * smoothstep(.1, .2, dot(n, L))) * (made == EDGE ? .5 : p == FUR ? .3 : p == SKIN && q.y < -.5 && q.z < .3 ? .55 : 1.);
+    else if (made == EDGE) light *= kind == 0 && dead > .5 ? .2 : .36;
     else if (made == FUR) light *= p == FUR ? .95 : .66;
     else if (made == BONE) light = (.22 + .95 * pow(shade, 1.3)) * cave * tone;
     else if (made == HAIR) {
       // Each lock catches the light along its middle.
-      light = (shade * 1.15 + .16) * (1. - .45 * dark) * (p == HAIR ? .8 + .4 * vAlong + .3 * sin(vAlong * 9. + q.x * 40.) : .35);
-      if (!gl_FrontFacing) light *= .4;
+      if (kind == 4) light = vAlong > 0. ? (.46 + .3 * smoothstep(.1, .3, dot(n, L)) + .24 * smoothstep(.72, .86, dot(n, L))) * (.84 + .2 * vAlong) * mix(1., .3, smoothstep(.72, .97, abs(vSame.x))) : .2;
+      else light = (shade * 1.15 + .16) * (1. - .45 * dark) * (p == HAIR ? .8 + .4 * vAlong + .3 * sin(vAlong * 9. + q.x * 40.) : .35);
+      if (!gl_FrontFacing && kind != 4) light *= .4;
     }
   }
   gl_FragColor = vec4(clamp(light, 0., 1.), made / 16., atan(q.x, q.z + .35) / 6.2832 + .5, clamp(.5 - q.y / 4., 0., 1.));

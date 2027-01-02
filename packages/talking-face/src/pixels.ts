@@ -49,6 +49,7 @@ export function squares(
   { slip }: Pick<Frame, 'slip'>,
   {
     look,
+    known,
     flow,
     thinking,
     time,
@@ -56,6 +57,8 @@ export function squares(
     person,
   }: {
     look: Look
+    /** Their own hair and skin, for those who have them. */
+    known?: { hair: Color; skin: Color; lips: Color }
     flow: number
     thinking?: boolean
     time: number
@@ -73,8 +76,10 @@ export function squares(
     into[i + 3] = solid
   }
   const hue = look.colors[0][0]
-  const own = look.colors.map((color) => shadesOf(color))
-  const hair = look.colors.map((color) => shadesOf(color, 0.72 - 0.25 * look.dark))
+  const own = look.colors.map((color) => shadesOf(known?.skin ?? color))
+  const hair = look.colors.map((color) =>
+    known ? shadesOf(known.hair, 0.94) : shadesOf(color, 0.72 - 0.25 * look.dark),
+  )
   const living = [
     [256, 36, 74],
     [238, 38, 68],
@@ -85,7 +90,8 @@ export function squares(
   const teeth = shadesOf([48, 14, 84])
   const eye = shadesOf([look.light[0], look.light[1], Math.max(62, look.light[2])])
   const lips = shadesOf(
-    look.dead > 0.5 ? [318, 46, 40] : [look.tints[1][0] < 130 ? 348 : look.tints[1][0], 52, 50],
+    known?.lips ??
+      (look.dead > 0.5 ? [318, 46, 40] : [look.tints[1][0] < 130 ? 348 : look.tints[1][0], 52, 50]),
   )
   const mark = shadesOf([look.tints[0][0], 92, 68])
   const line = rgbOf([hue, 42, 9])

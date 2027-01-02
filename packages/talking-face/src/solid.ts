@@ -21,6 +21,7 @@ import type { Picture } from './light.ts'
 import { looks } from './looks.ts'
 import { automaton, crown, fenrir, jormungandr } from './shapes/beasts.ts'
 import type { Move, Solid } from './shapes/clay.ts'
+import { bustOf, type Drawn, faceOf, hairOf as drawnHairOf, isDrawn, WORN } from './shapes/drawn.ts'
 import { hairOf } from './shapes/hair.ts'
 import { FRAGMENT, VERTEX } from './shapes/paint.ts'
 import { type Folk, folk, PEOPLE, type Person } from './shapes/people.ts'
@@ -29,7 +30,7 @@ import { SPAN } from './world.ts'
 const AWAY = 5.5
 const NEAR = 3
 /** How many points across and down each character is made from. */
-const FINE = 3
+export const FINE = 3
 const LIKE = { wolf: 1, serpent: 2, robot: 3 } as const
 /** What each beast's eyes are at, and how large it is, for its ears and horns to fit. */
 const BEASTS = {
@@ -39,7 +40,9 @@ const BEASTS = {
 }
 /** What's told to the shader with each picture. */
 const NUMBERS =
-  'kind eyes open teeth wide near hard dark star traces seams dead stubble time grown'.split(' ')
+  'kind lips eyes open teeth wide near hard dark star traces seams dead stubble time grown'.split(
+    ' ',
+  )
 /** Seconds for hair to go, and for other hair to come. */
 const GROWS = 0.9
 
@@ -102,7 +105,7 @@ let people: Folk | undefined
 
 export interface Solids {
   /** False if it can't be drawn. */
-  look(into: Picture, kind: Kind, pose: Pose, tall: number, time: number): boolean
+  look(into: Picture, kind: Kind, pose: Pose, tall: number, time: number, name?: string): boolean
   remove(): void
 }
 
@@ -150,7 +153,7 @@ export function createSolids(): Solids {
   }
   let target: WebGLRenderTarget | undefined
   let seen = new Uint8Array()
-  let worn: Person | undefined
+  let worn: Person | Drawn | undefined
   let grown = 1
   let last = 0
   let faceWas = ''
@@ -176,7 +179,48 @@ export function createSolids(): Solids {
     return found
   }
 
-  function person(kind: Kind, pose: Pose, seconds: number) {
+  function drawn(who: Drawn, pose: Pose) {
+    const made = body(`drawn-${who}`, () => faceOf(who))
+    const { eye: middle, position, part } = made.solid as ReturnType<typeof faceOf>
+    move(made, {
+      open: Math.min(1, pose.open) * 1.1,
+      wide: Math.max(0, pose.wide) * 0.5,
+      round: Math.max(0, -pose.wide) * 0.7,
+      shut: Math.min(1, Math.max(0, 1 - pose.eyes * (who === 'lain' ? 1.05 : 1))),
+      smile: { rei: 0, motoko: 0.25, lain: 0.1 }[who],
+      brows: (pose.force ?? 0) * 0.6,
+    })
+    made.mesh.visible = true
+    body(`drawn-hair-${who}`, () => drawnHairOf(who)).mesh.visible = true
+    body(`bust-${who}`, () => bustOf(who)).mesh.visible = true
+    const on = WORN[who]
+    if (on) body(`worn-${who}`, on).mesh.visible = grown > 0.6
+    all.scale.setScalar(0.92)
+    all.position.y = -0.04
+    eye.copy(middle)
+    const { uniforms } = paint
+    uniforms.kind.value = 4
+    // How large her irises are, and where her lips meet and how wide they are.
+    const reach = new Vector3(0, 0, { rei: 0.085, motoko: 0.13, lain: 0.08 }[who])
+    part.forEach((what, i) => {
+      if (what !== Part.eye || position[i * 3] < 0) return
+      reach.x = Math.max(reach.x, Math.abs(position[i * 3] - middle.x))
+      reach.y = Math.max(reach.y, Math.abs(position[i * 3 + 1] - middle.y))
+    })
+    uniforms.one.value.copy(reach)
+    uniforms.lips.value = { rei: -0.355, motoko: -0.385, lain: -0.32 }[who]
+  }
+
+  function person(kind: Kind, pose: Pose, seconds: number, name: string | undefined) {
+    const next = isDrawn(name) ? name : undefined
+    if (next || isDrawn(worn)) {
+      // One goes, hair first, before the other comes.
+      worn ??= next
+      grown = Math.min(1, Math.max(0, grown + ((worn === next ? 1 : -1) * seconds) / GROWS))
+      if (grown === 0) worn = next
+      if (isDrawn(worn)) return drawn(worn, pose)
+      if (next) grown = Math.max(grown, 0.001)
+    }
     people ??= folk()
     const { faces, gone, solid } = people
     const look = pose.look ?? looks.code
@@ -213,10 +257,11 @@ export function createSolids(): Solids {
       brows: pose.open * 0.25 + (pose.force ?? 0) * 0.5,
     })
     // Hair goes before other hair comes.
-    if (!worn) worn = who
-    grown = Math.min(1, Math.max(0, grown + ((worn === who ? 1 : -1) * seconds) / GROWS))
+    if (!worn || isDrawn(worn)) worn = who
+    if (!next) grown = Math.min(1, Math.max(0, grown + ((worn === who ? 1 : -1) * seconds) / GROWS))
     if (grown === 0) worn = who
-    const hair = body(`hair-${worn}`, () => hairOf(worn!, Part.hair))
+    const its = worn
+    const hair = body(`hair-${its}`, () => hairOf(its, Part.hair))
     hair.mesh.visible = true
     if (look.dead > 0.05) {
       const on = body('crown', crown)
@@ -248,14 +293,14 @@ export function createSolids(): Solids {
   }
 
   return {
-    look(into, kind, pose, tall, time) {
+    look(into, kind, pose, tall, time, name) {
       if (gl.getContext().isContextLost()) return false
       const seconds = Math.min(0.2, Math.max(0, time - last))
       last = time
       for (const { mesh: one } of bodies.values()) one.visible = false
       const look = pose.look ?? looks.code
       const { uniforms } = paint
-      if (kind === 'angel' || kind === 'human') person(kind, pose, seconds)
+      if (kind === 'angel' || kind === 'human') person(kind, pose, seconds, name)
       else {
         const its = BEASTS[kind]
         const made = body(kind, its.make)

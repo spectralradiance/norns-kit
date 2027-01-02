@@ -1,10 +1,20 @@
 import { disturb, type Frame, LAYERS } from './glitch.ts'
 import { floating, SIZES, type Floating } from './depth.ts'
 import { heads, type Kind, Part, type Pose } from './heads.ts'
-import { type Look, lookAt, type LookName, looks, others, passing } from './looks.ts'
+import {
+  type Color,
+  type Look,
+  lookAt,
+  type LookName,
+  looks,
+  others,
+  own,
+  passing,
+} from './looks.ts'
 import { look, picture, type Picture } from './light.ts'
 import { CLOSED, type Mouth, toward } from './mouth.ts'
 import { blocks, enlarge, rgbOf, specks, SQUARES, squares } from './pixels.ts'
+import type { createEarly } from './early.ts'
 import { createSigns, how, inked, type Shown } from './signs.ts'
 import type { Solids } from './solid.ts'
 import { layer, type Layer, SPAN, linesOf, REMEMBERS, STEPS, surroundings } from './world.ts'
@@ -31,6 +41,8 @@ export interface FaceOptions {
   /** Drawn from simple shapes, as it was at first, and not as a solid. It's that way too where
    * there's no graphics card to draw solids with. */
   flat?: boolean
+  /** The angel and Hel as they were when they first were solid. The rest stay as they are. */
+  early?: boolean
   /** In pixel art: coloured squares, and not characters. */
   pixels?: boolean
   /** For what's around it to fill more than its own canvas: one behind it, as large as that may be.
@@ -52,6 +64,8 @@ const TALL = 1.7
 const BECOMES = 7
 const TURNS = 1.5
 const LINES = 76
+/** As many as the first heads were made for. */
+const FIRST_LINES = 64
 const GHOSTS = [rgbOf([338, 85, 62]), rgbOf([197, 90, 60])]
 /** Seconds between two pictures of what's around it, which moves slowly. */
 const SLOWLY = 1 / 13
@@ -93,6 +107,11 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     | undefined
   /** Solid heads come when they're first asked for. Until then there's nothing. */
   let solids: Solids | 'coming' | 'none' | undefined
+  let firsts: ReturnType<typeof createEarly> | 'coming' | 'none' | undefined
+  /** Those who were drawn first have only solid heads. */
+  const isFlat = () => !!now.flat && !(now.look && own[now.look])
+  const isEarly = () =>
+    !now.flat && !!now.early && now.kind === 'angel' && (!now.look || now.look === 'hel')
   let removed = false
   const signs = createSigns()
   let small: OffscreenCanvas | undefined
@@ -123,7 +142,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     if (time > blink + 0.16) blink = time + 2 + Math.random() * 4.5
     const aim = aimOf(now.kind, now.doing ?? 'resting', still.matches ? 0 : time, mouth)
     // Turned so that both her halves are seen.
-    if (!now.flat) aim.yaw += 0.24 * (pose.look?.dead ?? 0)
+    if (!now.flat && !isEarly()) aim.yaw += 0.24 * (pose.look?.dead ?? 0)
     const ease = 1 - Math.exp(-seconds / 0.35)
     for (const key of ['yaw', 'pitch', 'roll', 'lookX', 'lookY'] as const)
       pose[key] += (aim[key] - pose[key]) * ease
@@ -169,9 +188,29 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
 
   /** Draws the head, if it's there yet. */
   const see = (into: Picture, time: number) => {
-    if (now.flat || solids === 'none') {
+    if (isFlat() || solids === 'none') {
       look(into, heads[now.kind], pose, now.pixels ? 1 : TALL)
       return true
+    }
+    if (isEarly() && firsts !== 'none') {
+      if (!firsts) {
+        firsts = 'coming'
+        void import('./early.ts').then(
+          (made) => {
+            if (removed) return
+            try {
+              firsts = made.createEarly()
+            } catch {
+              firsts = 'none'
+            }
+          },
+          () => (firsts = 'none'),
+        )
+      }
+      if (firsts === 'coming') return false
+      const who = (pose.look?.dead ?? 0) > 0.5 ? 'hel' : 'angel'
+      if (firsts.look(into, who, pose, now.pixels ? 1 : TALL)) return true
+      firsts = 'none'
     }
     if (!solids) {
       solids = 'coming'
@@ -188,7 +227,8 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       )
     }
     if (solids === 'coming') return false
-    if ((solids as Solids).look(into, now.kind, pose, now.pixels ? 1 : TALL, time)) return true
+    if ((solids as Solids).look(into, now.kind, pose, now.pixels ? 1 : TALL, time, now.look))
+      return true
     solids = 'none'
     return false
   }
@@ -201,7 +241,10 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h]
     const pixels = !!now.pixels
     const tall = pixels ? 1 : TALL
-    const rows = Math.max(12, now.lines ?? (pixels ? SQUARES : LINES))
+    const rows = Math.max(
+      12,
+      now.lines ?? (pixels ? SQUARES : isFlat() || isEarly() ? FIRST_LINES : LINES),
+    )
     const cellH = high / rows
     const size = measured(context, cellH / tall)
     const cellW = cellH / tall
@@ -238,6 +281,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     const tints = its.tints.map((tint) => colorOf(tint, lightInk))
     const when = still.matches ? 0 : time
     const [ghost1, ghost2] = [of('--face-ghost-1', '#ff4d8d'), of('--face-ghost-2', '#35c9ff')]
+    const known = now.kind === 'angel' && now.look ? own[now.look] : undefined
     if (pixels) {
       small =
         small?.width === columns && small.height === rows
@@ -246,6 +290,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       const on = small.getContext('2d')!
       const seen = squares(view, made, {
         look: its,
+        known,
         flow,
         thinking: now.doing === 'thinking',
         time: when,
@@ -267,8 +312,15 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
         ghost1,
         ghost2,
       ])
-      if (its.dead > 0.05)
-        tinge(context, view, made.slip, { cellW, cellH, much: its.dead, lightInk })
+      const cells = { cellW, cellH, lightInk }
+      if (its.dead > 0.05 && !now.flat && !isEarly())
+        tinge(context, view, made.slip, cells, SKIN, COLD, 0.6 * Math.min(1, its.dead))
+      if (known) {
+        const { hair, skin } = known
+        const low: Color = [hair[0] - 6, hair[1], hair[2] - 8]
+        tinge(context, view, made.slip, cells, [Part.hair], [hair, low], 0.8)
+        tinge(context, view, made.slip, cells, SKIN, [skin, its.colors[3]], 0.7)
+      }
       shine(context, { w, h, high, time, cellH, lightInk, glitch })
     }
     surround(context, {
@@ -423,42 +475,45 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     remove() {
       removed = true
       if (typeof solids === 'object') solids.remove()
+      if (typeof firsts === 'object') firsts.remove()
       cancelAnimationFrame(frame)
       if (around?.scene) wipe(around.scene)
     },
   }
 }
 
-/** What lives has another light on it than what doesn't. */
+/** Cold, and never one colour: she isn't painted in two. */
+const COLD: readonly Color[] = [
+  [254, 46, 78],
+  [228, 52, 74],
+  [204, 46, 64],
+  [262, 42, 56],
+]
+const SKIN = [Part.skin, Part.edge]
+
+/** Another light on some of what it's made of, from the top down. */
 function tinge(
   context: CanvasRenderingContext2D,
   { columns, rows, part }: Picture,
   slip: ArrayLike<number>,
-  {
-    cellW,
-    cellH,
-    much,
-    lightInk,
-  }: { cellW: number; cellH: number; much: number; lightInk: boolean },
+  { cellW, cellH, lightInk }: { cellW: number; cellH: number; lightInk: boolean },
+  on: readonly number[],
+  colors: readonly Color[],
+  much: number,
 ) {
   context.save()
   context.globalCompositeOperation = 'source-atop'
-  context.globalAlpha = 0.6 * Math.min(1, much)
-  // Cold, and never one colour: she isn't painted in two.
-  const cold = context.createLinearGradient(0, 0, 0, rows * cellH)
-  for (const [at, color] of [
-    [0.2, [254, 46, 78]],
-    [0.5, [228, 52, 74]],
-    [0.75, [204, 46, 64]],
-    [1, [262, 42, 56]],
-  ] as const)
-    cold.addColorStop(at, colorOf(color, lightInk))
-  context.fillStyle = cold
-  const lives = (i: number) => part[i] === Part.skin || part[i] === Part.edge
+  context.globalAlpha = much
+  const light = context.createLinearGradient(0, rows * cellH * 0.2, 0, rows * cellH)
+  colors.forEach((color, i) =>
+    light.addColorStop(i / Math.max(1, colors.length - 1), colorOf(color, lightInk)),
+  )
+  context.fillStyle = light
+  const has = (i: number) => on.includes(part[i])
   for (let row = 0; row < rows; row++)
     for (let column = 0; column < columns; column++) {
       const from = column
-      while (column < columns && lives(row * columns + column)) column++
+      while (column < columns && has(row * columns + column)) column++
       if (column > from)
         context.fillRect((from + slip[row]) * cellW, row * cellH, (column - from) * cellW, cellH)
     }

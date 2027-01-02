@@ -13,7 +13,8 @@ export interface Voice {
   mouth(): Mouth
   /**
    * How much what's played in a context it hears is disturbed, from 0, which is not at all, to 1:
-   * its pitch wanders, and now and then it skips, saying a moment of sound again. No word is lost.
+   * its pitch wanders, now and then it skips, saying a moment of sound again, and for a few seconds at
+   * a time it sounds like a machine. No word is lost.
    */
   disturb(amount: number): void
   /** Makes what's played in a context it hears sound like this, from the next sound on. */
@@ -31,6 +32,9 @@ const WANDERS = [
   [0.23, 0.032],
   [0.61, 0.005],
 ] as const
+/** How much of a machine it is for a while, and how long that lasts, in seconds. */
+const TURNED = 0.8
+const LASTS = [1.1, 2.6] as const
 /** Skips put the voice behind. It never gets further behind than this. */
 const BEHIND = 0.25
 const JOLT = 0.3
@@ -44,6 +48,9 @@ interface Disturbed {
   through: Passage
   behind: number
   skipped: number
+  /** When it next turns into a machine, and when it's itself again. */
+  turns: number
+  back: number
 }
 
 /** Follows a voice by its sound. It keeps none. */
@@ -74,6 +81,22 @@ export function createVoice(): Voice {
     it.behind = behind
   }
 
+  const between = ([from, to]: readonly [number, number]) => from + Math.random() * (to - from)
+  const mayTurn = (it: Disturbed, loud: number) => {
+    const now = it.context.currentTime
+    if (it.back && (now > it.back || !amount)) {
+      it.through.turn(0)
+      it.back = 0
+      it.turns = now + between([2, 5]) / (amount + 0.15)
+    }
+    if (!amount || it.back || loud < FLOOR) return
+    // Soon after it begins to talk, so that even a short answer has it.
+    if (now > it.turns + 20 || !it.turns) it.turns = now + between([0.8, 3])
+    if (now < it.turns) return
+    it.back = now + between(LASTS)
+    it.through.turn(TURNED)
+  }
+
   const maySkip = (it: Disturbed, loud: number) => {
     const now = it.context.currentTime
     if (now < it.skipped + 0.2) return
@@ -83,7 +106,8 @@ export function createVoice(): Voice {
       return
     }
     // Every few seconds of speech, and no oftener than this.
-    if (!amount || now < it.skipped + 1.2 || Math.random() > amount * 0.03) return
+    const often = it.back ? 4 : 1
+    if (!amount || now < it.skipped + 1.2 / often || Math.random() > amount * 0.03 * often) return
     const long = 0.05 + Math.random() * 0.06
     const times = Math.random() < 0.4 ? 2 : 1
     if (it.behind + long * times > BEHIND) return
@@ -110,7 +134,18 @@ export function createVoice(): Voice {
         wander.start()
         return depth
       })
-      played = { context, wait: waiting, gate, depths, speakers, through, behind: 0, skipped: -10 }
+      played = {
+        context,
+        wait: waiting,
+        gate,
+        depths,
+        speakers,
+        through,
+        behind: 0,
+        skipped: -10,
+        turns: 0,
+        back: 0,
+      }
       // Engines connect what they play to `destination`, and some have no way to be told of another.
       Object.defineProperty(context, 'destination', { value: all, configurable: true })
       const make = context.createBufferSource.bind(context)
@@ -135,6 +170,7 @@ export function createVoice(): Voice {
       const was = played.through
       const next = passage(played.context, to, played.speakers)
       played.gate.connect(next.into)
+      played.back = 0
       was.open(false)
       next.open(true)
       played.through = next
@@ -144,7 +180,9 @@ export function createVoice(): Voice {
       if (!played || played.context.state !== 'running') return 0
       const late = hearing?.delay.delayTime.value ?? 0
       const since = played.context.currentTime - played.skipped - late
-      return since < 0 ? 0 : Math.max(0, 1 - since / JOLT)
+      const skips = since < 0 ? 0 : Math.max(0, 1 - since / JOLT)
+      // It's never quite whole while it's a machine.
+      return Math.max(skips, played.back ? 0.22 : 0)
     },
     mouth() {
       if (!hearing) return CLOSED
@@ -156,7 +194,10 @@ export function createVoice(): Voice {
       if (Math.abs(late - delay.delayTime.value) > 0.02) delay.delayTime.value = late
       analyser.getFloatFrequencyData(spectrum)
       const loud = loudness(spectrum)
-      if (played) maySkip(played, loud)
+      if (played) {
+        mayTurn(played, loud)
+        maySkip(played, loud)
+      }
       // Rises at once with a louder voice, and forgets it slowly.
       loudest = Math.max(loud, loudest - 0.02, FLOOR + 20)
       return loud < FLOOR ? CLOSED : mouthFor(spectrum, context.sampleRate, loudest)

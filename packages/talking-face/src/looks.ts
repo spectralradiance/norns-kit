@@ -78,7 +78,7 @@ export interface Look {
   tints: [Color, Color, Color]
   /** Lit hard from one side, from 0 to 1. */
   hard: number
-  /** How dark its hair is, from 0 to 1. */
+  /** How dark its hair is, from 0 to 1, or how light, below 0. */
   dark: number
   /** Lines that glow on its skin, seams in it, and a star on its forehead, from 0 to 1. */
   traces: number
@@ -123,10 +123,20 @@ export interface Look {
   symbols: Symbols
 }
 
-const NOBODY = { angel: 0, hel: 0, code: 0, shell: 0, signal: 0, human: 0 }
+const NOBODY = {
+  angel: 0,
+  hel: 0,
+  code: 0,
+  shell: 0,
+  signal: 0,
+  rei: 0,
+  motoko: 0,
+  lain: 0,
+  human: 0,
+}
 
 /** Those it passes between by itself, in the order they come, and then those it has to be asked for. */
-export const LOOKS = ['code', 'shell', 'signal', 'hel'] as const
+export const LOOKS = ['code', 'shell', 'signal', 'hel', 'rei', 'motoko', 'lain'] as const
 const COMING = 3
 export type LookName = (typeof LOOKS)[number]
 
@@ -299,6 +309,139 @@ export const looks: Record<LookName, Look> = {
     seams: 0,
     star: 0,
   },
+  // Rei Ayanami: pale blue and white, with red eyes, under a great moon over an orange sea.
+  rei: {
+    bones: { ...NOBODY, code: 1 },
+    width: 0.96,
+    eyes: 1.05,
+    chin: 0.9,
+    fringe: 0.62,
+    slant: 0.02,
+    length: 0,
+    lock: 0,
+    points: 0.6,
+    long: 0,
+    dead: 0,
+    light: [354, 92, 62],
+    colors: [
+      [200, 70, 80],
+      [206, 52, 84],
+      [214, 36, 86],
+      [210, 44, 76],
+    ],
+    streams: 0.25,
+    speed: 0.35,
+    solid: 0.94,
+    echo: 0.1,
+    wires: 0,
+    circling: 0.3,
+    drifting: 0.5,
+    size: 1,
+    sway: 0.4,
+    symbols: [0, 2, 2, 0.5, 0],
+    scenery: { ...NOWHERE, moon: 1, sea: 1, mist: 0.6 },
+    tints: [
+      [210, 40, 86],
+      [200, 60, 70],
+      [22, 92, 60],
+    ],
+    hard: 0.3,
+    dark: -1.1,
+    traces: 0,
+    seams: 0,
+    star: 0,
+  },
+  // Motoko Kusanagi: violet, in the rain over a city, with the seams of a made body.
+  motoko: {
+    bones: { ...NOBODY, shell: 1 },
+    width: 0.98,
+    eyes: 0.95,
+    chin: 0.7,
+    fringe: 0.6,
+    slant: 0.12,
+    length: -0.02,
+    lock: 0,
+    points: 0.9,
+    long: 0,
+    dead: 0,
+    light: [338, 88, 68],
+    colors: [
+      [276, 62, 66],
+      [300, 34, 78],
+      [322, 30, 80],
+      [186, 60, 62],
+    ],
+    streams: 0.45,
+    speed: 0.8,
+    solid: 0.86,
+    echo: 0.2,
+    wires: 0.35,
+    circling: 0.5,
+    drifting: 0.6,
+    size: 1,
+    sway: 0.8,
+    symbols: [0, 2, 3, 0.4, 0],
+    scenery: { ...NOWHERE, city: 1, rain: 0.9, circuits: 0.8, smoke: 0.6 },
+    tints: [
+      [186, 85, 64],
+      [282, 70, 70],
+      [326, 70, 66],
+    ],
+    hard: 0.6,
+    dark: -0.9,
+    traces: 0,
+    seams: 0.65,
+    star: 0,
+  },
+  // Lain Iwakura: brown and pale, at night among wires and screens.
+  lain: {
+    bones: { ...NOBODY, signal: 1 },
+    width: 1.02,
+    eyes: 1.2,
+    chin: 0.5,
+    fringe: 0.7,
+    slant: 0.1,
+    length: -0.1,
+    lock: 0.7,
+    points: 0.3,
+    long: 0,
+    dead: 0,
+    light: [27, 66, 56],
+    colors: [
+      [24, 46, 56],
+      [24, 40, 78],
+      [20, 34, 80],
+      [262, 46, 70],
+    ],
+    streams: 0.3,
+    speed: 0.5,
+    solid: 0.86,
+    echo: 0.26,
+    wires: 1,
+    circling: 0.3,
+    drifting: 1,
+    size: 1.1,
+    sway: 1.3,
+    symbols: [0, 3, 0, 1, 0],
+    scenery: { ...NOWHERE, rings: 0.8, echoes: 1, snowing: 0.8, net: 0.7, city: 0.5 },
+    tints: [
+      [262, 60, 72],
+      [150, 62, 62],
+      [22, 70, 68],
+    ],
+    hard: 0.2,
+    dark: -0.7,
+    traces: 0,
+    seams: 0,
+    star: 0,
+  },
+}
+
+/** Their hair and skin, for those who are known by them. */
+export const own: Partial<Record<LookName, { hair: Color; skin: Color; lips: Color }>> = {
+  rei: { hair: [200, 58, 84], skin: [216, 34, 90], lips: [352, 34, 66] },
+  motoko: { hair: [270, 62, 70], skin: [338, 32, 82], lips: [342, 52, 50] },
+  lain: { hair: [20, 42, 43], skin: [26, 44, 82], lips: [8, 42, 60] },
 }
 
 /** What they have in common, whose heads are their own. */
