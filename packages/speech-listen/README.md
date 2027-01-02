@@ -35,6 +35,12 @@ ear.close() // turns it off at once
 
 - `device` is `'auto'`: Whisper small on the graphics card (about 413 MB, downloaded once from Hugging
   Face) or Whisper base on the processor (about 81 MB). `'webgpu'` refuses to go without the card.
+- `open` takes `{ sources, early }` after the events. The sources are `'microphone'`, which is the usual
+  one, and `'computer'` for what it's playing, as the others on a call. Each has turns of its own, and
+  events say whose they are. A desktop app has to allow the second (in Electron,
+  `setDisplayMediaRequestHandler` with `audio: 'loopback'`). With `early`, what's said while the models
+  start is written down too, as notes want. `longMs` in the tuning hands over someone's words as they go
+  on talking.
 - `tune` changes how sure it has to be, such as while the app itself is speaking. `setDeaf` stops it
   listening while a voice speaks that echo cancellation can't take out.
 - `cleanTranscript` takes out what Whisper makes up in silence; `isEcho` tells the app's own voice from
@@ -51,7 +57,7 @@ them, at one version and checked against known fingerprints:
 ```ts
 import { modelFiles, speechModels } from '@norn-apps/speech-listen/models'
 
-const models = modelFiles(speechModels()) // or ({ device: 'webgpu', voices: ['af_heart'] })
+const models = modelFiles(speechModels()) // or ({ device: 'webgpu', speaking: false })
 await models.get() // downloads what isn't there; `state()` says how far it is
 // In the app's protocol handler. With `fetching`, one that isn't there is downloaded as it's served.
 return models.respond('onnx-community/silero-vad/onnx/model.onnx', { fetching: true })

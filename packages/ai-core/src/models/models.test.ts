@@ -423,6 +423,17 @@ describe('what an app can ask for', () => {
     expect(d).toMatchObject({ think: true, options: { num_ctx: 4096, num_predict: 16 } })
   })
 
+  it('has a model on the computer hold as much for something short as for what will follow', async () => {
+    const done = { status: 200, body: { done: true, done_reason: 'stop' } }
+    const most = { status: 200, body: { model_info: { 'm.context_length': 40_960 } } }
+    const { asked, baseUrl } = await host(most, done, most, done)
+    const go = (contextAtLeast: number) =>
+      askModel(plain({ choice: { ...choiceOf('ollama', baseUrl), contextAtLeast } }) as never)
+    await go(16_384)
+    await go(100_000)
+    expect(asked.flatMap((a) => a.body.options?.num_ctx ?? [])).toEqual([16_384, 40_960])
+  })
+
   it('tries a busy host again', async () => {
     const busy = { status: 503, body: {} }
     const { asked, baseUrl } = await host(busy, busy, openai('stop', { content: 'Hi' }))

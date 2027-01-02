@@ -101,7 +101,12 @@ export async function askOllama(question: Question): Promise<Reply> {
           // Better an error than a conversation without its beginning.
           truncate: false,
           options: {
-            num_ctx: choice.contextSize ?? windowFor(letters, most),
+            num_ctx:
+              choice.contextSize ??
+              Math.min(
+                most ?? Infinity,
+                Math.max(choice.contextAtLeast ?? 0, windowFor(letters, most)),
+              ),
             num_predict: maxTokens,
           },
         }),

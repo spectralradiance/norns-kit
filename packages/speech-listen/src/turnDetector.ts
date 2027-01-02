@@ -15,6 +15,11 @@ export interface TurnTuning {
   startMs: number
   /** Quiet this long ends it: longer than a breath or a pause for a word. */
   endMs: number
+  /**
+   * Once it has gone on this long, a short pause ends it too. For writing down a meeting, where the
+   * words are wanted as it goes, and someone may talk for minutes.
+   */
+  longMs?: number
 }
 
 /** Below this a frame is quiet. Lower than `startAt`, so a soft word doesn't end the turn. */
@@ -69,8 +74,12 @@ export class TurnDetector {
       return { type: 'start' }
     }
     this.quiet = probability < QUIET_BELOW ? this.quiet + 1 : 0
-    if (this.quiet >= frames(this.tuning.endMs) || this.kept.length >= LONGEST) {
-      const paused = this.quiet >= PAUSE
+    const { endMs, longMs = Infinity } = this.tuning
+    const enough =
+      this.kept.length >= frames(longMs) ? Math.min(PAUSE, frames(endMs)) : frames(endMs)
+    if (this.quiet >= enough || this.kept.length >= LONGEST) {
+      // Just at PAUSE there has been no 'pause' yet.
+      const paused = this.quiet > PAUSE
       return { type: 'end', samples: this.take(), paused }
     }
     return this.quiet === PAUSE ? { type: 'pause', samples: this.said() } : null

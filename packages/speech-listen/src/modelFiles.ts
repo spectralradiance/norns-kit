@@ -35,11 +35,16 @@ export interface ModelFile {
   hash: string
 }
 
-/** The files for listening and speaking: all of them, or those for one device or some voices. */
-export function speechModels(want: { device?: Model['device']; voices?: readonly string[] } = {}) {
+/**
+ * The files for listening and speaking: all of them, or those for one device or some voices. With
+ * `speaking` false, only the ones for listening.
+ */
+export function speechModels(
+  want: { device?: Model['device']; voices?: readonly string[]; speaking?: boolean } = {},
+) {
   const fits = (device?: Model['device']) => !want.device || !device || device === want.device
   return [SILERO, WHISPER_SMALL, WHISPER_BASE, KOKORO]
-    .filter((m) => fits(m.device))
+    .filter((m) => fits(m.device) && (m !== KOKORO || want.speaking !== false))
     .flatMap(({ model, version, files }) =>
       files
         .filter(([path]) => {

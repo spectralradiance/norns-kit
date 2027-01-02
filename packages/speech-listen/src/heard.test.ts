@@ -36,6 +36,13 @@ describe('TurnDetector', () => {
     expect(seconds(events[3])).toBeGreaterThan(2.2)
   })
 
+  it('hands over a long turn at its next short pause, with nothing written down for it yet', () => {
+    const long = { ...tuning, longMs: 5000 }
+    const events = feed(new TurnDetector(long), [1, 2000], [0, 500], [1, 3000], [0, 500], [1, 500])
+    expect(events.map((event) => event.type)).toEqual(['start', 'pause', 'end', 'start'])
+    expect(events[2]).toMatchObject({ paused: false })
+  })
+
   it('takes no notice of a click, or of speech it is not sure of when tuned to be', () => {
     expect(feed(new TurnDetector(tuning), [0, 500], [1, 60], [0, 1500])).toEqual([])
     expect(feed(new TurnDetector({ ...tuning, startAt: 0.8 }), [0.6, 2000], [0, 1500])).toEqual([])

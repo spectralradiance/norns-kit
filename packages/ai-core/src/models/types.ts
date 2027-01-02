@@ -28,6 +28,11 @@ export interface ModelChoice {
   think?: boolean
   /** For Ollama: how many tokens it holds. Unset, that's made to fit what's asked. */
   contextSize?: number
+  /**
+   * For Ollama, when that's unset: held even for something short, so that the model isn't loaded again
+   * when something long follows it.
+   */
+  contextAtLeast?: number
   /** For Claude: `false` keeps Anthropic from passing what a model declines to another Claude model. */
   fallbacks?: boolean
 }

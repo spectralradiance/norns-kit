@@ -50,12 +50,26 @@ beforeEach(() => {
   gpu = {}
   mic = { port: {} }
   const track = { stop: () => (stopped += 1) }
-  const stream = { getTracks: () => [track], getAudioTracks: () => [track] }
+  const stream = {
+    getTracks: () => [track],
+    getAudioTracks: () => [track],
+    getVideoTracks: () => [track],
+  }
   vi.stubGlobal('navigator', {
     language: 'nb-NO',
     gpu: { requestAdapter: () => Promise.resolve(gpu) },
-    mediaDevices: { getUserMedia: () => Promise.resolve(stream) },
+    mediaDevices: {
+      getUserMedia: () => Promise.resolve(stream),
+      getDisplayMedia: () => Promise.resolve(stream),
+    },
   })
+  vi.stubGlobal(
+    'MediaStream',
+    class {
+      getTracks = () => [track]
+      getAudioTracks = () => [track]
+    },
+  )
   vi.stubGlobal(
     'AudioContext',
     class {
@@ -87,6 +101,15 @@ it('loads for this device and language, and passes on sound once it is ready', a
   expect(events.level.mock.lastCall![0]).toBeCloseTo(0.8)
 })
 
+it('keeps what is said while the models start, when it is for notes', async () => {
+  const events = on()
+  await ear().open(tuning, events, { early: true })
+  mic.port.onmessage!({ data: new Float32Array(512).fill(0.1) })
+  // After the models, which the worker loads first.
+  expect(workers[0].sent.map((m) => m.type)).toEqual(['load', 'reset', 'sound'])
+  expect(events.level).toHaveBeenCalledOnce()
+})
+
 it('uses the processor without a graphics card, unless the app needs one', async () => {
   gpu = null
   await ear({ language: 'en' }).open(tuning, on())
@@ -110,7 +133,7 @@ it('ignores what was heard before it was told to forget, and covers its ears', a
   expect([events.text.mock.calls, sent('sound')]).toEqual([[], []])
   listening.setDeaf(false)
   workers[0].say({ type: 'heard', session: session(), heard: { type: 'text', text: 'new' } })
-  expect(events.text.mock.calls).toEqual([['new']])
+  expect(events.text.mock.calls).toEqual([['new', 'microphone']])
 })
 
 it('turns the microphone off when closed, and writes down the rest when finished', async () => {
@@ -133,4 +156,24 @@ it('says in plain words why the microphone would not open', async () => {
     mediaDevices: { getUserMedia: () => Promise.reject(new DOMException('', 'NotFoundError')) },
   })
   await expect(ear().open(tuning, on())).rejects.toThrow('No microphone was found')
+})
+
+it('hears the computer beside the microphone, keeps them apart, and lets go of the picture', async () => {
+  const events = on()
+  const listening = ear()
+  await listening.open(tuning, events, { sources: ['microphone', 'computer'] })
+  // Only the picture that came with the computer's sound.
+  expect(stopped).toBe(1)
+  workers[0].say({ type: 'ready' })
+  const { session } = sent('reset').at(-1) as { session: number }
+  const heard = (source: 'microphone' | 'computer', text: string) =>
+    workers[0].say({ type: 'heard', session, source, heard: { type: 'text', text } })
+  heard('computer', 'Hello')
+  heard('microphone', 'Hi')
+  expect(events.text.mock.calls).toEqual([
+    ['Hello', 'computer'],
+    ['Hi', 'microphone'],
+  ])
+  listening.finish()
+  expect(stopped).toBe(3)
 })

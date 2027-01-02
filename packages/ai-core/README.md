@@ -12,6 +12,9 @@ What the Norn apps share for AI, so that each app only has to say what an assist
   the app each word and each thing done as it comes. `findModels` lists what there is to choose from.
 - **Keys and chats.** `Keys` keeps the user's keys, encrypted by the system, and `Chats` keeps their
   conversations, a file each.
+- **Notes of what's said.** `NoteTaker` listens, keeps the words, has a summary kept up to date, and
+  takes questions, for a meeting or anything else. The app says where the notes are kept and which model
+  is used, if any.
 - **Claude, from outside.** `serveTools` offers an app's tools over the Model Context Protocol, to Claude Code,
   Claude Desktop or any other assistant that speaks it. It uses the program's own input and output,
   and opens no port.
@@ -61,7 +64,40 @@ it was. `sentTo` says who gets what a model reads, if anyone does. One model is 
 another the user chose, except that Anthropic may pass what a newer Claude model declines to another
 Claude model.
 
-`.` is for an app's page; `./models` and `./node` are for its desktop part, where the keys stay.
+Taking notes has a part in the page, and a part where the model is:
+
+```ts
+// In the page. `ear` is from `createEar` in @norn-apps/speech-listen.
+import { NoteTaker } from '@norn-apps/ai-core/notes'
+
+const taker = new NoteTaker({
+  ear,
+  read: (id) => store.get(id), // a record with the fields of `Notes`; `blankNotes()` makes them
+  write: (id, patch) => store.update(id, patch),
+  sumUp: (id, { whole, signal }) => desktop.sumUp(id, whole, signal), // undefined for no summary
+  answer: (id, question, work) => desktop.ask(id, question, work),
+  prepare: (id, work) => desktop.prepare(id, work),
+})
+await taker.start(id, ['microphone', 'computer']) // from a click
+await taker.ask(id, 'What did they say about the cover?')
+await taker.stop() // `leave()` when the app is closing
+
+// In the desktop part
+import { askAbout, prepare, sumUp } from '@norn-apps/ai-core/models'
+
+const about = { what: 'a meeting', facts: 'Name: Spring catalog\nThe others: Ana' }
+const { summary, summed } = await sumUp({ choice, key, notes, occasion: about, whole })
+```
+
+`notesFrom` and `noteRuns` carry these between the two parts, so an app needn't write that itself: the page
+spreads `notesFrom(post)` into the `NoteTaker`, and the desktop part answers with `noteRuns(work)`, which
+can also stop everything, such as before locking.
+
+`sumUp` and `prepare` take another `layout` for what isn't a meeting. Long talks are taken in parts, and what the user
+changed in a summary is kept. None of it writes to the history except `askAbout`, through its `keep`, so an
+app that keeps nothing there can leave that out.
+
+`.` and `./notes` are for an app's page; `./models` and `./node` are for its desktop part, where the keys stay.
 `runTool` checks an input and runs a tool. `canUndo` says whether everything an entry changed is still
 as it left it.
 

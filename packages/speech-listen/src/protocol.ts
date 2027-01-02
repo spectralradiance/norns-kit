@@ -4,11 +4,14 @@ import type { TurnTuning } from './turnDetector.ts'
 
 export type Device = 'webgpu' | 'wasm'
 
+/** Where sound comes from: the microphone, or what the computer is playing, as the others on a call. */
+export type Source = 'microphone' | 'computer'
+
 export type ToWorker =
   /** Loads the models; `assets` is where ONNX Runtime's files are served. */
   | { type: 'load'; assets: string; device: Device; language: string; tuning: TurnTuning }
-  /** Sound from the microphone, in whole frames. Dropped until the models are ready. */
-  | { type: 'sound'; samples: Float32Array }
+  /** Sound in whole frames. What comes before 'load' is dropped; after it, it waits for the models. */
+  | { type: 'sound'; source: Source; samples: Float32Array }
   | { type: 'tune'; tuning: TurnTuning }
   /** Forgets a turn under way. What is heard from here on is answered with this `session`. */
   | { type: 'reset'; session: number }
@@ -31,4 +34,5 @@ export type FromWorker =
   | { type: 'ready' }
   /** The models couldn't be loaded. */
   | { type: 'failed'; message: string }
-  | { type: 'heard'; session: number; heard: Heard }
+  /** Each source has turns of its own; 'flushed' and 'error' are of no one source. */
+  | { type: 'heard'; session: number; source?: Source; heard: Heard }

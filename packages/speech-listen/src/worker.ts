@@ -11,8 +11,8 @@ import {
 } from '@huggingface/transformers'
 import { opfsModelCache } from '@norn-apps/speech-kokoro'
 
-import { FRAME, RATE, TurnDetector } from './turnDetector.ts'
-import type { Device, FromWorker, Heard, ToWorker } from './protocol.ts'
+import { FRAME, RATE, TurnDetector, type TurnTuning } from './turnDetector.ts'
+import type { Device, FromWorker, Heard, Source, ToWorker } from './protocol.ts'
 
 const VAD = 'onnx-community/silero-vad'
 
@@ -39,7 +39,7 @@ const WINDOW_SECONDS = 30
 const post = (message: FromWorker) => self.postMessage(message)
 
 let session = 0
-const tell = (heard: Heard) => post({ type: 'heard', session, heard })
+const tell = (heard: Heard, source?: Source) => post({ type: 'heard', session, source, heard })
 
 interface Models {
   vad: PreTrainedModel
@@ -48,11 +48,30 @@ interface Models {
 
 let models: Models | null = null
 let language = 'en'
-const detector = new TurnDetector({ startAt: 0.5, startMs: 250, endMs: 1000 })
-/** Silero's memory of the sound so far. */
-let memory = emptyMemory()
-/** What was said up to the last pause, written down before it was clear that the turn was over. */
-let draft = ''
+let tuning: TurnTuning = { startAt: 0.5, startMs: 250, endMs: 1000 }
+
+/** What's being heard from one source, apart from any other. */
+interface Listening {
+  detector: TurnDetector
+  /** Silero's memory of the sound so far. */
+  memory: Tensor
+  /** What was said up to the last pause, written down before it was clear that the turn was over. */
+  draft: string
+}
+const sources = new Map<Source, Listening>()
+
+function listeningTo(source: Source): Listening {
+  const known = sources.get(source)
+  if (known) return known
+  const made = { detector: new TurnDetector(tuning), memory: emptyMemory(), draft: '' }
+  sources.set(source, made)
+  return made
+}
+
+function tune(next: TurnTuning) {
+  tuning = next
+  for (const { detector } of sources.values()) detector.tune(next)
+}
 
 function emptyMemory() {
   return new Tensor('float32', new Float32Array(2 * 1 * 128), [2, 1, 128])
@@ -60,7 +79,7 @@ function emptyMemory() {
 
 async function load(message: Extract<ToWorker, { type: 'load' }>) {
   language = message.language
-  detector.tune(message.tuning)
+  tune(message.tuning)
   if (env.backends.onnx.wasm) env.backends.onnx.wasm.wasmPaths = message.assets
   // The browser's own cache can't hold files over about 250 MB.
   const cache = await opfsModelCache()
@@ -104,37 +123,41 @@ async function write({ whisper }: Models, samples: Float32Array): Promise<string
     .join(' ')
 }
 
-async function hear(loaded: Models, samples: Float32Array) {
+async function hear(loaded: Models, samples: Float32Array, source: Source) {
+  const to = listeningTo(source)
   for (let at = 0; at + FRAME <= samples.length; at += FRAME) {
     const frame = samples.slice(at, at + FRAME)
     const { output, stateN } = (await loaded.vad({
       input: new Tensor('float32', frame, [1, FRAME]),
       sr: new Tensor('int64', [BigInt(RATE)], []),
-      state: memory,
+      state: to.memory,
     })) as Record<string, Tensor>
-    memory = stateN
-    const event = detector.push(frame, output.data[0] as number)
-    if (event?.type === 'start') tell({ type: 'speech' })
-    else if (event?.type === 'pause') draft = await write(loaded, event.samples)
+    to.memory = stateN
+    const event = to.detector.push(frame, output.data[0] as number)
+    if (event?.type === 'start') tell({ type: 'speech' }, source)
+    else if (event?.type === 'pause') to.draft = await write(loaded, event.samples)
     else if (event?.type === 'end') {
-      tell({ type: 'ended' })
-      tell({ type: 'text', text: event.paused ? draft : await write(loaded, event.samples) })
+      tell({ type: 'ended' }, source)
+      const text = event.paused ? to.draft : await write(loaded, event.samples)
+      tell({ type: 'text', text }, source)
     }
   }
 }
 
 async function handle(message: ToWorker) {
   if (message.type === 'load') return load(message)
-  if (message.type === 'tune') return detector.tune(message.tuning)
+  if (message.type === 'tune') return tune(message.tuning)
   if (message.type === 'reset') {
     session = message.session
-    detector.reset()
-    memory = emptyMemory()
+    sources.clear()
     return
   }
-  if (message.type === 'sound') return models ? hear(models, message.samples) : undefined
-  const rest = detector.flush()
-  if (rest && models) tell({ type: 'text', text: await write(models, rest) })
+  if (message.type === 'sound')
+    return models ? hear(models, message.samples, message.source) : undefined
+  for (const [source, { detector }] of sources) {
+    const rest = detector.flush()
+    if (rest && models) tell({ type: 'text', text: await write(models, rest) }, source)
+  }
   tell({ type: 'flushed' })
 }
 

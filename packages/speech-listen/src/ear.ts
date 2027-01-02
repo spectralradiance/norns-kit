@@ -3,26 +3,40 @@
 import { hasWebGpu } from '@norn-apps/speech-kokoro'
 
 import { RATE, type TurnTuning } from './turnDetector.ts'
-import type { Device, FromWorker, ToWorker } from './protocol.ts'
+import type { Device, FromWorker, Source, ToWorker } from './protocol.ts'
 
 export interface EarEvents {
   /** Downloading the models (the fraction done) or starting them (null). */
   progress?: (fraction: number | null) => void
   ready: () => void
-  /** How loud the microphone is, 0 to 1, about 30 times a second. */
-  level: (level: number) => void
-  speech: () => void
-  ended: () => void
-  text: (text: string) => void
+  // `source` is the microphone if it isn't given.
+  /** How loud it is, 0 to 1, about 30 times a second. */
+  level: (level: number, source?: Source) => void
+  speech: (source?: Source) => void
+  ended: (source?: Source) => void
+  text: (text: string, source?: Source) => void
   /** What had been said when listening was finished has all been written down. */
   flushed: () => void
   error: (message: string, fatal: boolean) => void
 }
 
+export interface Opening {
+  /** The microphone unless given. */
+  sources?: readonly Source[]
+  /**
+   * Also hears what's said while the models are starting, and writes it down once they have: for taking
+   * notes. In a conversation nobody is being listened to until then.
+   */
+  early?: boolean
+}
+
 /** What the voice conversation needs of an ear; the tests have one of their own. */
 export interface Ear {
-  /** Opens the microphone and loads the models. Rejects, in words for the user, if it can't. */
-  open(tuning: TurnTuning, on: EarEvents): Promise<void>
+  /**
+   * Opens the microphone, or the sources given, and loads the models. Rejects, in words for the user,
+   * if it can't.
+   */
+  open(tuning: TurnTuning, on: EarEvents, how?: Opening): Promise<void>
   tune(tuning: TurnTuning): void
   /** Stops passing on sound, as while a voice the microphone would pick up is speaking; what was half heard is dropped. */
   setDeaf(deaf: boolean): void
@@ -44,6 +58,43 @@ function microphoneProblem(error: unknown): string {
   if (name === 'NotReadableError')
     return 'The microphone could not be opened. Another app may be using it.'
   return `The microphone could not be opened${error instanceof Error && error.message ? `: ${error.message}` : '.'}`
+}
+
+/**
+ * What the computer is playing. The browser gives it only along with a picture of the screen, which
+ * is let go of at once. A desktop app has to allow it, and can give a picture of its own page instead.
+ */
+async function computerSound(): Promise<MediaStream> {
+  let stream: MediaStream
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    })
+  } catch (error) {
+    throw new Error('The computer’s own sound couldn’t be listened to.', { cause: error })
+  }
+  for (const track of stream.getVideoTracks()) track.stop()
+  const sound = stream.getAudioTracks()
+  if (!sound.length) throw new Error('The computer’s own sound couldn’t be listened to.')
+  return new MediaStream(sound)
+}
+
+async function microphoneSound(): Promise<MediaStream> {
+  try {
+    if (!navigator.mediaDevices) throw new DOMException('', 'NotFoundError')
+    // Echo cancellation takes the app's own voice back out, so it can be interrupted while it speaks.
+    return await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    })
+  } catch (error) {
+    throw new Error(microphoneProblem(error), { cause: error })
+  }
 }
 
 export interface EarOptions {
@@ -69,8 +120,10 @@ export function createEar({
   let worker: Worker | null = null
   let ready = false
   let events: EarEvents | null = null
-  let microphone: { stream: MediaStream; context: AudioContext } | null = null
+  /** Lets go of each source that's open. */
+  let releases: (() => void)[] = []
   let deaf = false
+  let early = false
   let unload: ReturnType<typeof setTimeout> | undefined
   /** Goes up with each open and close, so an open still waiting for the microphone gives way. */
   let session = 0
@@ -101,18 +154,17 @@ export function createEar({
       drop()
       events?.error(message.message, true)
     } else if (message.session === heardIn) {
-      const { heard } = message
-      if (heard.type === 'text') events?.text(heard.text)
+      const { heard, source = 'microphone' } = message
+      if (heard.type === 'text') events?.text(heard.text, source)
       else if (heard.type === 'error') events?.error(heard.message, false)
-      else events?.[heard.type]()
+      else if (heard.type === 'flushed') events?.flushed()
+      else events?.[heard.type](source)
     }
   }
 
   const closeMicrophone = () => {
     session += 1
-    for (const track of microphone?.stream.getTracks() ?? []) track.stop()
-    void microphone?.context.close()
-    microphone = null
+    for (const release of releases.splice(0)) release()
     clearTimeout(unload)
     unload = setTimeout(drop, KEEP_MS)
   }
@@ -146,61 +198,65 @@ export function createEar({
     })
   }
 
+  /** Passes on a source's sound for as long as this opening lasts. */
+  async function listenTo(source: Source, mine: number) {
+    const stream = await (source === 'microphone' ? microphoneSound() : computerSound())
+    const context = new AudioContext({ sampleRate: RATE })
+    const release = () => {
+      for (const track of stream.getTracks()) track.stop()
+      void context.close()
+    }
+    if (mine !== session) return release()
+    releases.push(release)
+    try {
+      await context.audioWorklet.addModule(micUrl)
+    } catch (error) {
+      throw new Error(microphoneProblem(error), { cause: error })
+    }
+    if (mine !== session) return
+    const mic = new AudioWorkletNode(context, 'norns-mic', { numberOfOutputs: 0 })
+    mic.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+      if (mine !== session || !(ready || early)) return
+      events?.level(
+        deaf
+          ? 0
+          : Math.min(
+              1,
+              Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length) * 8,
+            ),
+        source,
+      )
+      if (!deaf) send({ type: 'sound', source, samples: data }, [data.buffer])
+    }
+    context.createMediaStreamSource(stream).connect(mic)
+    for (const track of stream.getAudioTracks()) {
+      track.onended = () => {
+        if (mine !== session) return
+        const what = source === 'microphone' ? 'The microphone was' : 'The computer’s sound was'
+        events?.error(`${what} disconnected.`, true)
+      }
+    }
+  }
+
   return {
-    async open(tuning, on) {
+    async open(tuning, on, { sources = ['microphone'] as const, early: soon = false } = {}) {
       closeMicrophone()
       const mine = session
       clearTimeout(unload)
       events = on
       deaf = false
-      let stream: MediaStream
+      early = soon
       try {
-        if (!navigator.mediaDevices) throw new DOMException('', 'NotFoundError')
-        // Echo cancellation takes the app's own voice back out, so it can be interrupted while it speaks.
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            channelCount: 1,
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        })
-      } catch (error) {
-        throw new Error(microphoneProblem(error), { cause: error })
-      }
-      const context = new AudioContext({ sampleRate: RATE })
-      const release = () => {
-        for (const track of stream.getTracks()) track.stop()
-        void context.close()
-      }
-      if (mine !== session) return release()
-      try {
-        await context.audioWorklet.addModule(micUrl)
-      } catch (error) {
-        release()
-        throw new Error(microphoneProblem(error), { cause: error })
-      }
-      if (mine !== session) return release()
-      const mic = new AudioWorkletNode(context, 'norns-mic', { numberOfOutputs: 0 })
-      mic.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-        if (mine !== session || !ready) return
-        events?.level(
-          deaf
-            ? 0
-            : Math.min(
-                1,
-                Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length) * 8,
-              ),
-        )
-        if (!deaf) send({ type: 'sound', samples: data }, [data.buffer])
-      }
-      context.createMediaStreamSource(stream).connect(mic)
-      for (const track of stream.getAudioTracks()) {
-        track.onended = () => {
-          if (mine === session) events?.error('The microphone was disconnected.', true)
+        // The computer's sound first, as it's only given just after a click.
+        for (const source of sources.toSorted()) {
+          await listenTo(source, mine)
+          if (mine !== session) return
         }
+      } catch (error) {
+        // None, rather than half of what was asked for.
+        if (mine === session) closeMicrophone()
+        throw error
       }
-      microphone = { stream, context }
       reset()
       if (worker && ready) {
         send({ type: 'tune', tuning })
