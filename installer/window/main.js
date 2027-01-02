@@ -37,7 +37,7 @@ function addShortcuts() {
   const menu =
     process.env.NORN_SHORTCUTS ??
     join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
-  const updater = { name: UPDATER, about: 'Builds and puts in the newest versions' }
+  const updater = { name: UPDATER, about: 'Keeps the Norn apps up to date' }
   const all = [
     ...installed(),
     { ...updater, namedByPath: true },

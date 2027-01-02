@@ -83,7 +83,8 @@ export default { ...config, main: { ...config.main, build: { ...config.main?.bui
   },
 ]
 
-export const UPDATER = 'Update Norn apps'
+/** The program that updates them, named after the horn that's heard in all the worlds. */
+export const UPDATER = 'Gjallarhorn'
 
 /** The folder the apps' own folders are in. */
 export const SOURCES = process.env.NORN_SOURCES ?? join(import.meta.dirname, '..', '..')

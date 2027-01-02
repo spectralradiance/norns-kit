@@ -111,7 +111,7 @@ const ICONS: Record<string, Write[]> = {
     drawing('skuldr-social/apps/web/src/app/icon.svg'),
     apple('skuldr-social/apps/web/src/app/apple-icon.png'),
   ],
-  updater: [drawing('norns-kit/installer/window/icon.svg')],
+  gjallarhorn: [drawing('norns-kit/installer/window/icon.svg')],
 }
 
 const named = process.argv.slice(2)

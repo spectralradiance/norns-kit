@@ -10,7 +10,7 @@ as a shape rather than a picture of either.
 | Skuldr           | What is to come                                    | Publishing         | Three points for the three Norns: two within the rings, the third already out of them               |
 | Valkyrie         | The choosers, winged and armed                     | Tasks and projects | A V of two feathers that become swords where they meet, with the goal, a diamond star, between them |
 | Fylgja           | The spirit that goes with you, often as an animal  | Self-care          | Something with ears and a tail, curled round the one it follows                                     |
-| Update Norn apps | The serpent round the world, its tail at its mouth | Renewal            | A ring that comes back to where it began                                                            |
+| Gjallarhorn | The horn that all the worlds hear | Keeping the others going | A horn that curls round to where it began, as what always runs does |
 
 No runes, valknuts or sun wheels: hate groups use several of them, and would be what people saw.
 
