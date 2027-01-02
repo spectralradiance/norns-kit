@@ -30,7 +30,7 @@ const tools: Tool[] = [
 ]
 const history = new History(folder)
 await serveTools({
-  app: 'fylgja',
+  app: 'valkyrie',
   version: '1.0.0',
   instructions: 'The user’s tasks and projects.',
   tools,
@@ -45,9 +45,9 @@ import { converse } from '@norn-apps/ai-core/models'
 
 const messages = [{ role: 'user', text: 'What’s open for the garden?' }]
 await converse({
-  app: 'fylgja',
+  app: 'valkyrie',
   choice: { id: '1', provider: 'ollama', model: 'qwen3:14b', name: 'Qwen 3' },
-  system: 'You’re the assistant in Fylgja.',
+  system: 'You’re the assistant in Valkyrie.',
   tools,
   messages, // what comes of it is added here
   keep: (entry) => history.add(entry),

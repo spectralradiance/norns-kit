@@ -11,7 +11,7 @@ export interface HistoryEntry {
   id: string
   /** When, as an ISO date and time. */
   at: string
-  /** The app it was done in, such as `fylgja`. */
+  /** The app it was done in, such as `valkyrie`. */
   app: string
   /** Who did it: the assistant's name as it gives it, or `you` for an undo. */
   by: string
