@@ -1,4 +1,5 @@
 export { checkInput, runTool, type Input, type Outcome, type Schema, type Tool } from './tools.ts'
+export { findByWords, type Found } from './words.ts'
 export { canUndo, type Change, type HistoryEntry } from './entries.ts'
 export {
   keyName,

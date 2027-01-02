@@ -33,6 +33,8 @@ export interface Tool {
   name: string
   description: string
   input: Schema
+  /** The app it works in, when that isn't the one the chat is in. */
+  app?: string
   /** Whether it changes anything, so the assistant can ask first. */
   changes?: boolean
   /** An error thrown here is told to the assistant in its own words. */
@@ -73,10 +75,12 @@ export async function runTool(
   input: unknown,
   who: { app: string; by: string },
 ): Promise<{ content: string; isError: boolean; entry: HistoryEntry }> {
+  const tool = tools.find((t) => t.name === name)
   const entry: HistoryEntry = {
     id: crypto.randomUUID(),
     at: new Date().toISOString(),
     ...who,
+    ...(tool?.app ? { app: tool.app } : {}),
     did: name,
     summary: '',
     input,
@@ -86,7 +90,6 @@ export async function runTool(
     isError: true,
     entry: { ...entry, summary: `${name} didn’t work`, error },
   })
-  const tool = tools.find((t) => t.name === name)
   if (!tool) return failed(`There’s no tool called ${name}.`)
   const wrong = checkInput(tool.input, input)
   if (wrong) return failed(wrong)

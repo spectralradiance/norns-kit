@@ -139,6 +139,7 @@ describe('the server', () => {
     expect(answers[2].result).toEqual({
       content: [{ type: 'text', text: 'Added a.' }],
       isError: false,
+      _meta: { 'norn-apps/summary': 'Added “a”' },
     })
     expect(answers[3].result).toMatchObject({ isError: true })
     expect(kept.map((e) => [e.by, e.error])).toEqual([

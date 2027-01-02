@@ -1,3 +1,4 @@
+export { useTools, type ToolSource, type UseOptions } from './client.ts'
 export { Chats } from './chats.ts'
 export { History } from './history.ts'
 export { Keys, type Cipher } from './keys.ts'

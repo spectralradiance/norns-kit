@@ -4,7 +4,10 @@ import type { HistoryEntry } from './entries.ts'
 import { runTool, type Tool } from './tools.ts'
 
 /** The versions of the protocol this speaks; for what it does, they're all alike. */
-const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+export const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+
+/** Where a result has its line for people, which an assistant isn't shown. */
+export const SUMMARY = 'norn-apps/summary'
 
 export interface ServeOptions {
   /** The app, as the history names it. */
@@ -13,8 +16,8 @@ export interface ServeOptions {
   /** What an assistant should know before using the tools. */
   instructions: string
   tools: readonly Tool[]
-  /** Keeps what was done. */
-  keep: (entry: HistoryEntry) => Promise<void>
+  /** Keeps what was done. Left out when whoever asks keeps it. */
+  keep?: (entry: HistoryEntry) => Promise<void>
   input?: Readable
   output?: Writable
 }
@@ -76,12 +79,16 @@ export async function serveTools({
         )
         let text = content
         try {
-          await keep(entry)
+          await keep?.(entry)
         } catch (e) {
           console.error('History:', e)
           text += '\n\n(This couldn’t be written to the AI history.)'
         }
-        return { content: [{ type: 'text', text }], isError }
+        return {
+          content: [{ type: 'text', text }],
+          isError,
+          _meta: { [SUMMARY]: entry.summary },
+        }
       }
     }
     return undefined

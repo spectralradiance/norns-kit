@@ -18,6 +18,10 @@ What the Norn apps share for AI, so that each app only has to say what an assist
 - **Claude, from outside.** `serveTools` offers an app's tools over the Model Context Protocol, to Claude Code,
   Claude Desktop or any other assistant that speaks it. It uses the program's own input and output,
   and opens no port.
+- **An app's tools, from another app.** `useTools` starts a program that offers tools that way, and
+  gives them as if they were the app's own. Gjallarhorn's chat looks things up in the others with it.
+- **Finding by words.** `findByWords` ranks records by the words in them, whatever their accents and
+  endings, for a `search` tool.
 
 ```ts
 import { type Tool } from '@norn-apps/ai-core'
