@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import type { Dirent } from 'node:fs'
 import { cp, lstat, mkdir, readdir, realpath, rm, symlink, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { SOURCES } from './apps.ts'
 
@@ -62,11 +62,18 @@ export async function linkPackages(from: string, to: string, instead: Map<string
   }
 }
 
-/** The installed packages in `from`, but for Electron's program and links to the app's own folders. */
-export async function copyPackages(from: string, to: string) {
+/**
+ * Copies the installed packages in `from`, but for Electron's program and links to the app's own
+ * folders. Those in `shared` are linked, as they bring packages of their own.
+ */
+export async function copyPackages(from: string, to: string, shared: Map<string, string>) {
   const program = join(from, 'electron', 'dist')
   await cp(from, to, {
     recursive: true,
     filter: async (path) => path !== program && !(await lstat(path)).isSymbolicLink(),
   })
+  for (const [name, folder] of shared) {
+    await mkdir(dirname(join(to, name)), { recursive: true })
+    await symlink(folder, join(to, name), 'junction')
+  }
 }

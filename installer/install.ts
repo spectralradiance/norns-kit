@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { INSTALLED, SOURCES, type App } from './apps.ts'
 import { copyPackages, git, linkPackages, removeCopy, unpack } from './folders.ts'
 import { makeProgram } from './program.ts'
-import { buildShared, sharedBy, type Shared } from './shared.ts'
+import { buildShared, nowShared, sharedBy, type Shared } from './shared.ts'
 import { folderOf, isInstalled, madeFrom, pause, readyOf, swapIn, type Made } from './swap.ts'
 
 /** 'ready' is built, and goes in when it can; 'waiting' is ready too, but the app is open. */
@@ -88,13 +88,14 @@ async function build(app: App, commit: string | null, shared: Shared, fromFolder
     const files = (await git(app.repo, 'ls-files', '-co', '--exclude-standard', '-z')).split('\0')
     for (const file of files)
       if (file && existsSync(join(source, file))) await cp(join(source, file), join(copy, file))
-    if (!app.ownPackages) await symlink(packages, join(work, 'node_modules'), 'junction')
+    if (app.ownPackages) await copyPackages(packages, join(work, 'node_modules'), nowShared(shared))
+    else await symlink(packages, join(work, 'node_modules'), 'junction')
   } else {
     await unpack(app.repo, commit!, copy)
     const made = await buildShared(shared, kit, (args, cwd) => runNode(args, cwd, log))
-    if (!app.ownPackages) await linkPackages(packages, join(work, 'node_modules'), made)
+    if (app.ownPackages) await copyPackages(packages, join(work, 'node_modules'), made)
+    else await linkPackages(packages, join(work, 'node_modules'), made)
   }
-  if (app.ownPackages) await copyPackages(packages, join(work, 'node_modules'))
   for (const path of app.uncommitted ?? []) {
     await mkdir(dirname(join(work, path)), { recursive: true })
     await symlink(join(source, app.dir, path), join(work, path), 'junction')

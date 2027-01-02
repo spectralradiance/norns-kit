@@ -21,6 +21,8 @@ export interface App {
   extra?: Record<string, string>
   /** What it does while it's closed: a script among its files. See background.ts. */
   background?: string
+  /** What the chat in Gjallarhorn looks things up in it with: a script among its files. See ask.ts. */
+  assistant?: string
   /** Built with a copy of its packages, as its tools refuse links that lead out of its folder. */
   ownPackages?: boolean
   /** It tells Windows that it's called by its program's path, as its shortcut then has to. */
@@ -43,6 +45,7 @@ export const APPS: App[] = [
     // The free books, which are made by a script.
     uncommitted: ['public/library'],
     background: 'dist-desktop/background.js',
+    assistant: 'dist-desktop/assistant.js',
   },
   {
     id: 'verdandi',
@@ -55,6 +58,7 @@ export const APPS: App[] = [
     ],
     files: ['out', 'resources'],
     icon: 'resources/icon.png',
+    assistant: 'out/main/assistant.js',
     extra: {
       // Everything goes in the one file, so the app doesn't need node_modules beside it.
       'installed.config.ts': `import config from './electron.vite.config.ts'
@@ -71,6 +75,7 @@ export default { ...config, main: { ...config.main, build: { ...config.main?.bui
     build: [VITE, DESKTOP],
     files: ['dist', 'dist-desktop', 'desktop/icon.png'],
     icon: 'desktop/icon.png',
+    assistant: 'dist-desktop/assistant.js',
   },
   {
     id: 'fylgja',
@@ -92,6 +97,7 @@ export default { ...config, main: { ...config.main, build: { ...config.main?.bui
     build: [['node_modules/next/dist/bin/next', 'build', 'apps/web'], DESKTOP],
     files: ['dist-server', 'dist-desktop', 'desktop/icon.png'],
     icon: 'desktop/icon.png',
+    assistant: 'dist-desktop/assistant.js',
     ownPackages: true,
   },
 ]

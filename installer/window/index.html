@@ -4,116 +4,77 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; form-action 'none'"
     />
     <title>Gjallarhorn</title>
-    <style>
-      :root {
-        color-scheme: light dark;
-        --bg: light-dark(#faf7f0, #1b1c20);
-        --fg: light-dark(#26241f, #e6e2da);
-        --muted: light-dark(#6a655a, #a19d94);
-        --line: light-dark(#e2dccd, #34363d);
-        --accent: light-dark(#4d5175, #a9aed6);
-      }
-      body {
-        margin: 0;
-        padding: 1.25rem 1.5rem;
-        background: var(--bg);
-        color: var(--fg);
-        font:
-          15px/1.45 'Segoe UI',
-          system-ui,
-          sans-serif;
-      }
-      h1 {
-        margin: 0;
-        font-size: 1.15rem;
-        font-weight: 600;
-      }
-      #summary {
-        margin: 0.15rem 0 0.75rem;
-        color: var(--muted);
-      }
-      ul {
-        margin: 0;
-        padding: 0;
-        list-style: none;
-      }
-      li {
-        display: flex;
-        align-items: center;
-        gap: 0.9rem;
-        padding: 0.7rem 0;
-        border-top: 1px solid var(--line);
-      }
-      img {
-        width: 40px;
-        height: 40px;
-      }
-      .words {
-        flex: 1;
-        min-width: 0;
-      }
-      .name {
-        font-weight: 600;
-      }
-      .state {
-        color: var(--muted);
-        font-size: 0.9rem;
-      }
-      li[data-state='building'] .state,
-      li[data-state='waiting'] .state {
-        color: var(--accent);
-      }
-      button {
-        padding: 0.35rem 0.9rem;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: transparent;
-        color: inherit;
-        font: inherit;
-      }
-      button:hover:enabled {
-        border-color: var(--accent);
-      }
-      button:disabled {
-        opacity: 0.5;
-      }
-      button {
-        white-space: nowrap;
-      }
-      #how {
-        flex: 1;
-        margin: 0;
-        color: var(--muted);
-        font-size: 0.85rem;
-      }
-      #how[hidden] {
-        display: none;
-      }
-      footer {
-        margin-top: 0.75rem;
-        padding-top: 0.9rem;
-        border-top: 1px solid var(--line);
-        display: flex;
-        justify-content: flex-end;
-        align-items: center;
-        gap: 1.5rem;
-      }
-    </style>
+    <link rel="stylesheet" href="window.css" />
   </head>
   <body>
-    <h1>Gjallarhorn</h1>
-    <p id="summary" role="status">Looking for newer versions…</p>
-    <ul id="apps"></ul>
-    <footer>
-      <p id="how" hidden>
-        This runs in the background. Finished updates are built by themselves, and go in when you
-        close an app.
-      </p>
-      <button id="again" disabled>Look again</button>
-    </footer>
+    <header>
+      <nav aria-label="Pages">
+        <button type="button" data-view="ask" data-chat hidden>Ask</button>
+        <button type="button" data-view="apps" aria-current="page">Apps</button>
+      </nav>
+      <span id="chat-title"></span>
+      <div class="tools" data-chat hidden>
+        <button type="button" id="new" title="New chat" aria-label="New chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" />
+            <path d="M18.4 3.6a2 2 0 0 1 2.9 2.9L12.5 15.3 9 16l.7-3.5z" />
+          </svg>
+        </button>
+        <button type="button" data-view="earlier" title="Earlier chats" aria-label="Earlier chats">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5" />
+            <path d="M4 4v4.5h4.5M12 8v4.5l3 1.8" />
+          </svg>
+        </button>
+        <button type="button" data-view="settings" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+            <circle cx="16" cy="7" r="2.5" />
+            <circle cx="8" cy="17" r="2.5" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section id="ask" aria-label="Ask" hidden>
+        <div id="log"></div>
+        <form id="composer">
+          <div class="box">
+            <textarea
+              id="message"
+              rows="2"
+              aria-label="Message"
+              placeholder="Ask about your reading, writing or work"
+            ></textarea>
+            <button id="send" aria-label="Send" title="Send">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+            </button>
+            <button type="button" id="stop" aria-label="Stop" title="Stop" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="7" y="7" width="10" height="10" />
+              </svg>
+            </button>
+          </div>
+          <p id="seen" class="quiet"></p>
+        </form>
+      </section>
+      <section id="apps" aria-label="Apps">
+        <p id="summary" role="status">Looking for newer versions…</p>
+        <ul id="list"></ul>
+        <footer>
+          <p id="how" hidden>
+            This runs in the background. Finished updates are built by themselves, and go in when
+            you close an app.
+          </p>
+          <button id="again" disabled>Look again</button>
+        </footer>
+      </section>
+      <section id="earlier" aria-label="Earlier chats" hidden></section>
+      <section id="settings" aria-label="Settings" hidden></section>
+    </main>
     <script type="module" src="page.js"></script>
   </body>
 </html>

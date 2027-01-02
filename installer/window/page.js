@@ -1,5 +1,7 @@
 /* global updater */
-const list = document.querySelector('#apps')
+import { startChat } from './chat.js'
+
+const list = document.querySelector('#list')
 const summary = document.querySelector('#summary')
 const again = document.querySelector('#again')
 const rows = new Map()
@@ -68,6 +70,32 @@ async function update() {
 }
 
 again.addEventListener('click', update)
+
+/** The pages of the window, and the buttons in the bar that lead to them. */
+const views = [...document.querySelectorAll('main > section')].map((v) => v.id)
+let opened = async () => {}
+function showPage(view) {
+  const to = views.includes(view) ? view : 'apps'
+  document.body.dataset.view = to
+  for (const id of views) document.getElementById(id).hidden = id !== to
+  for (const tab of document.querySelectorAll('[data-view]'))
+    tab.setAttribute('aria-current', tab.dataset.view === to ? 'page' : 'false')
+  void opened(to)
+}
+document.addEventListener('click', ({ target }) => {
+  const view = target.closest('[data-view]')?.dataset.view
+  if (view) showPage(view)
+})
+updater.onShow(showPage)
+try {
+  opened = await startChat(showPage)
+  for (const part of document.querySelectorAll('[data-chat]')) part.hidden = false
+  showPage(location.hash.slice(1) || 'ask')
+} catch (e) {
+  // The updates go on without it.
+  console.error(e)
+}
+
 const { apps, background } = await updater.apps()
 document.querySelector('#how').hidden = !background
 apps.forEach(addRow)

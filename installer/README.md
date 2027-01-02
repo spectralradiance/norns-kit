@@ -12,6 +12,25 @@ it has. Opening it from the Start menu shows how things stand.
 It also keeps going what an app does while it's closed, such as Urdr's sharing with your phone and
 tablet. An app that has such a part names it as `background` in [apps.ts](apps.ts).
 
+## Ask
+
+Its window also has a chat that looks things up in Urdr, Verdandi, Valkyrie and Skuldr, open or
+not, and links to what it finds: a book, a draft, a task, a post. It only reads. Which apps it can
+look in, and which model answers, are chosen in its settings: one on this computer with Ollama, or a
+company's, which is then sent what it reads. Fylgja is private, and isn't part of it.
+
+An app that can be asked names a script as `assistant` in [apps.ts](apps.ts). [ask.ts](ask.ts)
+starts it for each question, with the system's folders as its argument, and ends it after. The
+script offers read-only tools with `serveTools` from `@norn-apps/ai-core`, and may give links such as
+`norn://urdr/item/…`. Following one starts the app with `--show=item/…`, and the app checks that
+it's a page of its own.
+
+Chats are kept in `Documents\Norns\Chats`, and what was looked up is added to the AI history beside
+it. Keys are encrypted, in Gjallarhorn's own settings. `NORN_RECORDS` puts the chats and history
+elsewhere, for trying things out.
+
+## Updates
+
 Work that isn't committed is left out, in `norns-kit` too: an app that uses packages from there is
 built with what's committed of them, and again when they change. What's installed in each folder's
 `node_modules` is used as it is.

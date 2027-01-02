@@ -58,6 +58,10 @@ export async function sharedBy(app: App): Promise<Shared> {
   return { commit, packages, version: packages.map((name, i) => `${name}@${trees[i]}`).join(' ') }
 }
 
+/** Where they are in norns-kit, as they are now. */
+export const nowShared = ({ packages }: Shared) =>
+  new Map(packages.map((name) => [`${SCOPE}/${name}`, join(SOURCES, KIT, 'packages', name)]))
+
 /** Builds them in `copy`. Resolves to where each is, by the name it's used by. */
 export async function buildShared(
   { commit, packages }: Shared,

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
@@ -55,6 +55,18 @@ beforeAll(async () => {
   await link('norns-kit/packages/one', 'a-repo/node_modules/@norn-apps/one')
 })
 afterAll(() => folders.removeCopy(base))
+
+it('copies an app’s packages, with those from norns-kit linked', async () => {
+  const to = join(base, 'copied', 'node_modules')
+  const from = join(base, 'a-repo', 'node_modules')
+  const { packages } = await shared.sharedBy(app)
+  await folders.copyPackages(from, to, shared.nowShared({ commit: null, packages, version: '' }))
+  expect(await readFile(join(to, 'plain', 'index.js'), 'utf8')).toBe('plain')
+  expect(await readFile(join(to, '@norn-apps', 'bought', 'index.js'), 'utf8')).toBe('bought')
+  expect(await realpath(join(to, '@norn-apps', 'one'))).toBe(
+    await realpath(join(base, 'norns-kit', 'packages', 'one')),
+  )
+})
 
 it('builds with what’s committed in norns-kit, not what’s being changed there', async () => {
   await write('norns-kit/packages/one/index.js', 'half done')
