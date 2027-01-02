@@ -24,6 +24,8 @@ export type Heard =
   | { type: 'speech' }
   /** They have stopped; the words follow in 'text'. */
   | { type: 'ended' }
+  /** What has been said so far of a turn that goes on, which may change yet. Only if `live`. */
+  | { type: 'partial'; text: string }
   | { type: 'text'; text: string }
   | { type: 'flushed' }
   | { type: 'error'; message: string }

@@ -25,6 +25,8 @@ export interface TurnTuning {
    * voice in the microphone is soft as well.
    */
   soft?: boolean
+  /** The words are wanted as they're said, and not only at the end. */
+  live?: boolean
 }
 
 /** Below this a frame is quiet. Lower than `startAt`, so a soft word doesn't end the turn. */
@@ -88,6 +90,11 @@ export class TurnDetector {
       return { type: 'end', samples: this.take(), paused }
     }
     return this.quiet === PAUSE ? { type: 'pause', samples: this.said() } : null
+  }
+
+  /** What has been said of a turn that goes on, from this many samples in; null if nobody is talking. */
+  soFar(from = 0): Float32Array<ArrayBuffer> | null {
+    return this.talking ? this.said().slice(from) : null
   }
 
   /** What has been said of a turn not yet ended, ending it; null if there is none. */

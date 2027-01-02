@@ -15,6 +15,8 @@ export interface EarEvents {
   speech: (source?: Source) => void
   ended: (source?: Source) => void
   text: (text: string, source?: Source) => void
+  /** What's being said, as far as it's clear yet. Only with `live` in the tuning. */
+  partial?: (text: string, source?: Source) => void
   /** What had been said when listening was finished has all been written down. */
   flushed: () => void
   error: (message: string, fatal: boolean) => void
@@ -156,6 +158,7 @@ export function createEar({
     } else if (message.session === heardIn) {
       const { heard, source = 'microphone' } = message
       if (heard.type === 'text') events?.text(heard.text, source)
+      else if (heard.type === 'partial') events?.partial?.(heard.text, source)
       else if (heard.type === 'error') events?.error(heard.message, false)
       else if (heard.type === 'flushed') events?.flushed()
       else events?.[heard.type](source)

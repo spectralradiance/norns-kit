@@ -48,6 +48,8 @@ interface Disturbed {
   through: Passage
   behind: number
   skipped: number
+  /** When it may next skip. */
+  skips: number
   /** When it next turns into a machine, and when it's itself again. */
   turns: number
   back: number
@@ -105,8 +107,11 @@ export function createVoice(): Voice {
       if (it.behind) wait(it, 0, now)
       return
     }
-    // Every few seconds of speech, and no oftener than this.
-    if (!amount || now < it.skipped + 1.2 || Math.random() > amount * 0.03) return
+    if (!amount) return
+    // Twice a minute with a few glitches, and every five seconds or so with all of them.
+    if (!it.skips || now > it.skips + 20) it.skips = now + between([3, 7]) / amount
+    if (now < it.skips) return
+    it.skips = 0
     const long = 0.05 + Math.random() * 0.06
     const times = Math.random() < 0.4 ? 2 : 1
     if (it.behind + long * times > BEHIND) return
@@ -142,6 +147,7 @@ export function createVoice(): Voice {
         through,
         behind: 0,
         skipped: -10,
+        skips: 0,
         turns: 0,
         back: 0,
       }

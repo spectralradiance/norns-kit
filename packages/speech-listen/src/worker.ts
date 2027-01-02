@@ -12,6 +12,7 @@ import {
 import { opfsModelCache } from '@norn-apps/speech-kokoro'
 
 import { level, Raised } from './level.ts'
+import { Live } from './live.ts'
 import { FRAME, RATE, TurnDetector, type TurnTuning } from './turnDetector.ts'
 import type { Device, FromWorker, Heard, Source, ToWorker } from './protocol.ts'
 
@@ -67,6 +68,7 @@ interface Listening {
   raised: Raised
   /** What was said up to the last pause, written down before it was clear that the turn was over. */
   draft: string
+  live: Live
 }
 const sources = new Map<Source, Listening>()
 
@@ -79,6 +81,7 @@ function listeningTo(source: Source): Listening {
     before: new Float32Array(BEFORE),
     raised: new Raised(),
     draft: '',
+    live: new Live(),
   }
   sources.set(source, made)
   return made
@@ -155,14 +158,26 @@ async function hear(loaded: Models, samples: Float32Array, source: Source) {
     })) as Record<string, Tensor>
     to.memory = stateN
     const event = to.detector.push(frame, output.data[0] as number)
-    if (event?.type === 'start') tell({ type: 'speech' }, source)
-    else if (event?.type === 'pause') to.draft = await write(loaded, event.samples)
-    else if (event?.type === 'end') {
+    if (event?.type === 'start') {
+      to.live = new Live()
+      tell({ type: 'speech' }, source)
+    } else if (event?.type === 'pause') {
+      to.draft = await write(loaded, event.samples)
+      to.live.paused(to.draft, event.samples.length)
+      if (tuning.live) tell({ type: 'partial', text: to.draft }, source)
+    } else if (event?.type === 'end') {
       tell({ type: 'ended' }, source)
       const text = event.paused ? to.draft : await write(loaded, event.samples)
       tell({ type: 'text', text }, source)
     }
   }
+  // Not while more sound waits: noticing the end of a turn comes first.
+  if (!tuning.live || waiting > 1) return
+  const text = await to.live.next(
+    (from) => to.detector.soFar(from),
+    (said) => write(loaded, said),
+  )
+  if (text) tell({ type: 'partial', text }, source)
 }
 
 async function handle(message: ToWorker) {
@@ -184,12 +199,17 @@ async function handle(message: ToWorker) {
 
 // One message at a time, in order: sound that comes while Whisper is writing waits its turn.
 let queue = Promise.resolve()
+let waiting = 0
 self.addEventListener('message', ({ data }: MessageEvent<ToWorker>) => {
+  waiting += 1
   queue = queue
     .then(() => handle(data))
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       if (data.type === 'load') post({ type: 'failed', message })
       else tell({ type: 'error', message })
+    })
+    .finally(() => {
+      waiting -= 1
     })
 })
