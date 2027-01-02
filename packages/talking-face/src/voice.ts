@@ -33,7 +33,7 @@ const WANDERS = [
   [0.61, 0.005],
 ] as const
 /** How much of a machine it is for a while, and how long that lasts, in seconds. */
-const TURNED = 0.8
+const TURNED = 1
 const LASTS = [1.1, 2.6] as const
 /** Skips put the voice behind. It never gets further behind than this. */
 const BEHIND = 0.25
@@ -106,8 +106,7 @@ export function createVoice(): Voice {
       return
     }
     // Every few seconds of speech, and no oftener than this.
-    const often = it.back ? 4 : 1
-    if (!amount || now < it.skipped + 1.2 / often || Math.random() > amount * 0.03 * often) return
+    if (!amount || now < it.skipped + 1.2 || Math.random() > amount * 0.03) return
     const long = 0.05 + Math.random() * 0.06
     const times = Math.random() < 0.4 ? 2 : 1
     if (it.behind + long * times > BEHIND) return

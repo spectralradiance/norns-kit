@@ -69,6 +69,10 @@ and has it skip now and then, saying a moment of sound again. No word is lost: i
 pause. Give the face `jolt={voice.jolt}` and it breaks up at the same moment. At 0, as it is at first, the
 voice is left alone.
 
+For a second or two at a time it also turns the voice into a machine's, and the robot always sounds like
+that (`src/monotone.ts`). The same words are said on one electronic note, as loud and as clear as before. It
+runs in an audio worklet, so a strict page has to allow scripts from itself.
+
 ## More than one voice
 
 `voice.sound(sounds.hel)` makes what's played through `hear` sound like someone else, and there's one in

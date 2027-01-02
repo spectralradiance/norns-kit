@@ -26,7 +26,7 @@ export interface Sound {
   rasp: number
   /** A whisper with it, saying the same. */
   whisper: number
-  /** As an old computer says it: on one electronic tone, in coarse steps. */
+  /** As an old computer says it: on one electronic tone. */
   machine: number
   /** That tone, in hertz. It's for when it only sounds like one for a moment, too. */
   tone: number
@@ -79,7 +79,7 @@ export const sounds: Record<LookName | Exclude<Kind, 'angel'>, Sound> = {
   wolf: { ...PLAIN, tone: 73, pitch: 0.74, low: 5, high: -3, rough: 0.3 },
   // From deep under water, and very large.
   serpent: { ...PLAIN, tone: 65, pitch: 0.77, low: 5, whisper: 0.35, hall: 0.8, echo: 0.14 },
-  robot: { ...PLAIN, machine: 0.75, tone: 110, thin: 0.2, metal: 0.3 },
+  robot: { ...PLAIN, machine: 1, tone: 110, metal: 0.22 },
 }
 
 export interface Passage {
@@ -88,6 +88,8 @@ export interface Passage {
   open(yes: boolean): void
   /** Makes it sound like a machine at least this much, from now on. */
   turn(machine: number): void
+  /** When it can be a machine. */
+  ready: Promise<void>
   remove(): void
 }
 
@@ -160,15 +162,10 @@ export function passage(context: BaseAudioContext, sound: Sound, to: AudioNode):
     bent.connect(filter('lowpass', 5200)).connect(comes).connect(mixed)
     voice = mixed
   }
-  const own = gain(1 - 0.7 * sound.machine)
-  const made = gain(sound.machine)
-  machine(context, voice, sound.tone, starts).connect(made)
-  voice.connect(own)
-  const both = gain(1)
-  own.connect(both)
-  made.connect(both)
+  // All of it goes through what can make it a machine, which changes nothing until it's asked to.
   const wasPlain = voice === into
-  voice = both
+  const robot = monotone(context, sound, voice)
+  voice = robot.out
   // A voice that's left as it is goes straight through.
   const plain =
     !(sound.double || sound.metal || sound.whisper || sound.echo || sound.machine) && wasPlain
@@ -201,65 +198,61 @@ export function passage(context: BaseAudioContext, sound: Sound, to: AudioNode):
 
   return {
     into,
+    ready: robot.ready,
     open: (yes) => out.gain.setTargetAtTime(yes ? 1 : 0, context.currentTime, 0.04),
-    turn(much) {
-      // A torn voice is hard enough to follow already.
-      const to = Math.max(sound.machine, much * (1 - 1.5 * sound.rasp))
-      own.gain.setTargetAtTime(1 - 0.7 * to, context.currentTime, 0.03)
-      made.gain.setTargetAtTime(to, context.currentTime, 0.03)
-    },
+    turn: (much) => robot.turn(Math.max(sound.machine, much)),
     remove() {
       for (const source of starts) source.stop()
+      robot.remove()
       into.disconnect()
       out.disconnect()
     },
   }
 }
 
-/** So that the machine is as loud as the voice it's made from. */
-const LOUD = 62
-const STEPS = Float32Array.from({ length: 4097 }, (_, i) => Math.round((i / 2048 - 1) * 14) / 14)
+const loaded = new WeakMap<BaseAudioContext, Promise<void>>()
 
-/** One electronic tone, and a hiss for what has none, shaped in bands as the voice is. */
-function machine(
-  context: BaseAudioContext,
-  voice: AudioNode,
-  tone: number,
-  starts: AudioScheduledSourceNode[],
-) {
-  const many = Math.floor(7000 / tone)
-  const sines = new Float32Array(many + 1)
-  const cosines = Float32Array.from(sines, (_, i) => (i ? 1 : 0))
-  const buzz = new OscillatorNode(context, {
-    frequency: tone,
-    periodicWave: new PeriodicWave(context, { real: cosines, imag: sines }),
-  })
-  const hiss = new AudioBufferSourceNode(context, { buffer: noiseOf(context, 1.9), loop: true })
-  for (const source of [buzz, hiss]) {
-    source.start()
-    starts.push(source)
+/** Has `monotone.ts` between a voice and what comes next, as soon as it's there. */
+function monotone(context: BaseAudioContext, { machine, tone }: Sound, voice: AudioNode) {
+  const out = new GainNode(context)
+  voice.connect(out)
+  let node: AudioWorkletNode | undefined
+  let much = machine
+  let removed = false
+  if (!loaded.has(context))
+    loaded.set(
+      context,
+      // Without it the voice is only left as it is.
+      context.audioWorklet?.addModule(new URL('./monotone.js', import.meta.url)) ??
+        Promise.reject(new Error('No worklets here.')),
+    )
+  const ready = loaded.get(context)!.then(
+    () => {
+      if (removed) return
+      node = new AudioWorkletNode(context, 'monotone', {
+        channelCount: 1,
+        channelCountMode: 'explicit',
+        outputChannelCount: [1],
+        processorOptions: { tone },
+      })
+      node.parameters.get('much')!.value = much
+      voice.disconnect(out)
+      voice.connect(node).connect(out)
+    },
+    (e: unknown) => console.warn('The voice can’t be a machine:', e),
+  )
+  return {
+    out,
+    ready,
+    turn(to: number) {
+      much = to
+      node?.parameters.get('much')!.setTargetAtTime(to, context.currentTime, 0.012)
+    },
+    remove() {
+      removed = true
+      node?.port.postMessage('stop')
+    },
   }
-  const all = new GainNode(context, { gain: 1 })
-  const bands = 16
-  for (let i = 0; i < bands; i++) {
-    const frequency = 170 * (7200 / 170) ** (i / (bands - 1))
-    const band = { type: 'bandpass' as const, frequency, Q: 5 }
-    const size = new WaveShaperNode(context, { curve: new Float32Array([1, 0, 1]) })
-    const smooth = new BiquadFilterNode(context, { type: 'lowpass', frequency: 30 })
-    const level = new GainNode(context, { gain: 0 })
-    const from = new BiquadFilterNode(context, band)
-    buzz.connect(new GainNode(context, { gain: frequency > 3600 ? 0.5 : 1 })).connect(from)
-    hiss.connect(new GainNode(context, { gain: frequency > 2600 ? 0.5 : 0.03 })).connect(from)
-    voice.connect(new BiquadFilterNode(context, band)).connect(size).connect(smooth)
-    smooth
-      .connect(new GainNode(context, { gain: LOUD * Math.sqrt(130 / tone) * (1 + i * 0.12) }))
-      .connect(level.gain)
-    from.connect(level).connect(all)
-  }
-  const coarse = new WaveShaperNode(context, { curve: STEPS })
-  const quieter = new GainNode(context, { gain: 0.72 })
-  all.connect(coarse).connect(quieter)
-  return quieter
 }
 
 /** Noise, shaped from moment to moment as the voice is, in bands: the same words without a tone. */
