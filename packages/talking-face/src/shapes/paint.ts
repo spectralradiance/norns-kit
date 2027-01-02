@@ -37,6 +37,33 @@ float off(vec2 p, vec2 a, vec2 b) {
   vec2 d = b - a;
   return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.));
 }
+/** How light what's painted on makes it. */
+float tone = 1.;
+/** Lines that are alight on it, from 0 to 1. */
+float alight = 0.;
+float chance(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cloud(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(chance(i), chance(i + vec2(1., 0.)), f.x), mix(chance(i + vec2(0., 1.)), chance(i + 1.), f.x), f.y);
+}
+/** Plates, as in old bone: how far it is to where two meet, and which one it is. */
+vec2 plates(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float first = 9., second = 9., which = 0.;
+  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
+    vec2 at = vec2(float(x), float(y)), c = i + at;
+    float d = length(at + .15 + .7 * vec2(chance(c), chance(c + 41.)) - f);
+    if (d < first) { second = first; first = d; which = chance(c + 7.); }
+    else if (d < second) second = d;
+  }
+  return vec2(second - first, which);
+}
+/** Two cords that wind about each other: how far off the nearer one is. */
+float braid(float along, float aside, float wide) {
+  float s = wide * sin(along);
+  return min(abs(aside - s), abs(aside + s));
+}
 /** An eye: dark in the middle, and lines in its colour, which show from close by. */
 float iris(vec2 p, float size, float middle) {
   float r = length(p);
@@ -56,7 +83,8 @@ float person(float p, vec3 q, inout vec3 n) {
   float round = atan(b, o.z + .1);
   float low = round < .5 ? .66 : round < .95 ? mix(.66, .42, (round - .5) / .45) : round < 1.35 ? mix(.42, .05, (round - .95) / .4) : round < 2.2 ? mix(.05, -.4, (round - 1.35) / .85) : -.45;
   if (o.y > low && dead < .5) { n = normalize(n * .6 + vec3(0., 0., -.2)); return HAIR; }
-  float ragged = .012 * sin(q.y * 31.) + .008 * sin(q.y * 67.);
+  // Where death has come to: no straight line, but something that grows over her.
+  float ragged = .17 * (cloud(vec2(q.y * 5.5, 3.)) - .5) + .07 * (cloud(vec2(q.y * 17., 9.)) - .5);
   bool bone = dead > .5 && q.x > .015 + ragged && q.z > -.1;
   // The way in.
   if (b < .2 && o.y < -.3 && o.y > -.53 && o.z < .655 - b * .9) return DARK;
@@ -65,11 +93,14 @@ float person(float p, vec3 q, inout vec3 n) {
     if (length(e / vec2(.19, .18)) < 1.) return length(e - gaze * vec2(.03, 0.)) < .058 * (.4 + .6 * eyes) ? EYE : DARK;
     if (q.y < -.03 && q.y > -.22 && q.x < .03 + (-.03 - q.y) * .4) return DARK;
     if (q.x < .36 && abs(q.y + .425) < .1) return abs(q.y + .425) < .013 || sin(q.x * 68.) < -.5 ? DARK : TEETH;
-    // Cracks, from the top down.
-    if (off(q.xy, vec2(.2, .75), vec2(.28, .5)) < .01 || off(q.xy, vec2(.28, .5), vec2(.2, .34)) < .01 || off(q.xy, vec2(.28, .5), vec2(.4, .4)) < .008) return DARK;
+    // Carved round the socket, and cracked into plates.
+    float r = length(e / vec2(1.05, 1.));
+    vec2 plate = plates(q.xy * 5.2 + .5 * cloud(q.xy * 7.));
+    float ring = smoothstep(.075, .05, abs(r - .285)), cord = smoothstep(.022, .008, braid(atan(e.y, e.x) * 4., r - .285, .042));
+    tone = .78 + .4 * plate.y + .25 * (cloud(q.xy * 19.) - .5);
+    tone *= mix(mix(.12, 1., smoothstep(.03, .13, plate.x)), mix(.22, 1.25, cord), ring);
     return BONE;
   }
-  if (dead > .5 && q.z > -.1 && q.x > -.03 + ragged) return DARK;
   vec2 e = vec2(b - one.x, o.y - one.y);
   if (o.z > .45) {
     float t = o.y > -.425 ? .085 - .02 * smoothstep(.05, 0., b) : .085;
@@ -77,6 +108,18 @@ float person(float p, vec3 q, inout vec3 n) {
     // The line between them, for when they're shut.
     if (lips < 1. && open < .06 && abs(o.y + .425 - .012 * cos(b * 20.)) < .014) return DARK;
     if (lips < 1.) return EDGE;
+  }
+  if (dead > .5 && q.z > -.2) {
+    // The same cords, alight, and frost that creeps out over her from the bone.
+    float r = length(vec2(a - eye.x, q.y - eye.y - .01)), from = max(0., ragged - q.x);
+    float cord = smoothstep(.024, .006, braid(atan(q.y - eye.y, a - eye.x) * 4., r - .285, .042));
+    float wind = .44 + .1 * (q.y + .2) * (q.y + .2);
+    if (q.y < -.02 && q.y > -.66) cord = max(cord, smoothstep(.022, .006, braid(q.y * 14., a - wind, .04)));
+    vec2 w = q.xy * 5. + 1.6 * vec2(cloud(q.yx * 4. + 3.), cloud(q.xy * 4. + 11.));
+    float vein = abs(cloud(w) - .5), fine = abs(cloud(w * 2.1 + 5.) - .5);
+    float frost = smoothstep(.06, .01, vein) * exp(-from * 3.2) + .6 * smoothstep(.05, .01, fine) * exp(-from * 6.);
+    alight = max(cord * .8, frost);
+    tone = (.5 + .6 * cloud(q.xy * 8.)) * (1. - .8 * smoothstep(.05, .015, fine));
   }
   if (o.z > .3 && abs(e.y - .165 + e.x * .12 + e.x * e.x * 1.6) < .02 && abs(e.x) < .13) return stubble > .5 ? DARK : EDGE;
   if (o.z > .3 && a / .04 + abs(q.y - .4) / .085 < star) return MARK;
@@ -186,11 +229,11 @@ void main() {
     // Creases are darker, and edges lighter.
     float cave = clamp(1. - vDeep * 30., .35, 1.25);
     light = pow(shade, 1.12) * cave;
-    // Beside bone, skin is soft and dim.
-    if (kind == 0 && dead > .5 && p != HAIR && (made == SKIN || made == EDGE)) light = .14 + .46 * light;
+    // She's seen from out of the dark, and only her edges catch the light.
+    if (kind == 0 && dead > .5 && p != HAIR && (made == SKIN || made == EDGE)) light = (.06 + .5 * light * light + .3 * rim) * tone + alight * (.45 + .4 * shade);
     if (made == EDGE) light *= .36;
     else if (made == FUR) light *= p == FUR ? .95 : .66;
-    else if (made == BONE) light = (.38 + .85 * pow(shade, 1.3)) * cave;
+    else if (made == BONE) light = (.22 + .95 * pow(shade, 1.3)) * cave * tone;
     else if (made == HAIR) {
       // Each lock catches the light along its middle.
       light = (shade * 1.15 + .16) * (1. - .45 * dark) * (p == HAIR ? .8 + .4 * vAlong + .3 * sin(vAlong * 9. + q.x * 40.) : .35);

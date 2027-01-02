@@ -51,7 +51,7 @@ const TALL = 1.7
 /** Seconds in which it becomes another, and someone with another head. */
 const BECOMES = 7
 const TURNS = 1.5
-const LINES = 64
+const LINES = 76
 const GHOSTS = [rgbOf([338, 85, 62]), rgbOf([197, 90, 60])]
 /** Seconds between two pictures of what's around it, which moves slowly. */
 const SLOWLY = 1 / 13
@@ -268,7 +268,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
         ghost2,
       ])
       if (its.dead > 0.05)
-        warm(context, view, made.slip, { cellW, cellH, much: its.dead, lightInk })
+        tinge(context, view, made.slip, { cellW, cellH, much: its.dead, lightInk })
       shine(context, { w, h, high, time, cellH, lightInk, glitch })
     }
     surround(context, {
@@ -429,8 +429,8 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
   }
 }
 
-/** What lives, beside what doesn't, has some blood in it. */
-function warm(
+/** What lives has another light on it than what doesn't. */
+function tinge(
   context: CanvasRenderingContext2D,
   { columns, rows, part }: Picture,
   slip: ArrayLike<number>,
@@ -443,8 +443,17 @@ function warm(
 ) {
   context.save()
   context.globalCompositeOperation = 'source-atop'
-  context.globalAlpha = 0.72 * Math.min(1, much)
-  context.fillStyle = lightInk ? 'hsl(346 72% 70%)' : 'hsl(346 60% 38%)'
+  context.globalAlpha = 0.6 * Math.min(1, much)
+  // Cold, and never one colour: she isn't painted in two.
+  const cold = context.createLinearGradient(0, 0, 0, rows * cellH)
+  for (const [at, color] of [
+    [0.2, [262, 44, 66]],
+    [0.5, [224, 48, 58]],
+    [0.75, [176, 42, 50]],
+    [1, [258, 40, 52]],
+  ] as const)
+    cold.addColorStop(at, colorOf(color, lightInk))
+  context.fillStyle = cold
   const lives = (i: number) => part[i] === Part.skin || part[i] === Part.edge
   for (let row = 0; row < rows; row++)
     for (let column = 0; column < columns; column++) {

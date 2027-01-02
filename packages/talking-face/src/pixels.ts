@@ -75,12 +75,18 @@ export function squares(
   const hue = look.colors[0][0]
   const own = look.colors.map((color) => shadesOf(color))
   const hair = look.colors.map((color) => shadesOf(color, 0.72 - 0.25 * look.dark))
-  const living = shadesOf([346, 58, 66])
+  const living = [
+    [266, 40, 56],
+    [228, 42, 50],
+    [182, 40, 46],
+    [262, 38, 46],
+  ].map((color) => shadesOf(color))
   const bone = shadesOf([hue, 16, 84])
   const teeth = shadesOf([48, 14, 84])
   const eye = shadesOf([look.light[0], look.light[1], Math.max(62, look.light[2])])
-  const rosy = look.dead > 0.5 || look.tints[1][0] < 130
-  const lips = shadesOf([rosy ? 348 : look.tints[1][0], 52, 50])
+  const lips = shadesOf(
+    look.dead > 0.5 ? [272, 40, 44] : [look.tints[1][0] < 130 ? 348 : look.tints[1][0], 52, 50],
+  )
   const mark = shadesOf([look.tints[0][0], 92, 68])
   const line = rgbOf([hue, 42, 9])
   const sweep = (time * 0.55) % 1.3
@@ -132,7 +138,7 @@ export function squares(
         put(column + aside, row, lips[Math.min(4, shade + 2)])
       else if (made === Part.hair) put(column + aside, row, hair[color][shade])
       else {
-        const from = lives ? living : own[color]
+        const from = lives ? living[color] : own[color]
         put(column + aside, row, from[made === Part.edge ? Math.max(0, shade - 1) : shade])
       }
     }

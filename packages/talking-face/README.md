@@ -32,7 +32,7 @@ face.remove()
 | `flat`   | `true` for the first heads, drawn from simple shapes, without three.js                              |
 | `pixels` | `true` for pixel art, in place of characters. With either kind of head                              |
 | `steady` | `true` keeps its distance and brings up no signs, for when it matters most to be clear              |
-| `lines`  | How many lines of characters it's made of. By default 64                                            |
+| `lines`  | How many lines of characters it's made of. By default 76                                            |
 
 ## The heads
 

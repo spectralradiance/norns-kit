@@ -22,6 +22,8 @@ export interface Sound {
   metal: number
   /** A burr. */
   rough: number
+  /** Torn and grinding, as from a dry throat, more at some moments than at others. */
+  rasp: number
   /** A whisper with it, saying the same. */
   whisper: number
   /** How large the place sounds, and how much of that is heard. */
@@ -37,6 +39,7 @@ export const PLAIN: Sound = {
   double: 0,
   metal: 0,
   rough: 0,
+  rasp: 0,
   whisper: 0,
   hall: 0.2,
   echo: 0,
@@ -51,7 +54,17 @@ export const sounds: Record<LookName | Exclude<Kind, 'angel'>, Sound> = {
   // Small and close, from an old set.
   signal: { ...PLAIN, pitch: 1.13, thin: 0.55, whisper: 0.22, echo: 0.05 },
   // Deep and slow in a great hall, and something whispers with her.
-  hel: { ...PLAIN, pitch: 0.8, low: 4, high: -2, whisper: 0.5, double: 0.2, hall: 0.9, echo: 0.2 },
+  hel: {
+    ...PLAIN,
+    pitch: 0.8,
+    low: 4,
+    high: -2,
+    rasp: 0.4,
+    whisper: 0.5,
+    double: 0.2,
+    hall: 0.9,
+    echo: 0.2,
+  },
   human: PLAIN,
   wolf: { ...PLAIN, pitch: 0.74, low: 5, high: -3, rough: 0.3 },
   // From deep under water, and very large.
@@ -65,6 +78,11 @@ export interface Passage {
   open(yes: boolean): void
   remove(): void
 }
+
+const BENT = Float32Array.from({ length: 1025 }, (_, i) => {
+  const x = i / 512 - 1
+  return x < 0 ? Math.tanh(x * 3.2) * 0.45 : Math.tanh(x * 7) * 0.32
+})
 
 /** Builds what a voice passes through, and connects it to `to`. */
 export function passage(context: BaseAudioContext, sound: Sound, to: AudioNode): Passage {
@@ -103,6 +121,32 @@ export function passage(context: BaseAudioContext, sound: Sound, to: AudioNode):
     const shaken = gain(1 - sound.rough / 2)
     wave(43, sound.rough / 2, shaken.gain)
     through(shaken)
+  }
+  if (sound.rasp) {
+    const torn = gain(1)
+    // Its folds don't meet evenly, so that its loudness flutters, and not in time.
+    const flutter = new AudioBufferSourceNode(context, {
+      buffer: noiseOf(context, 3.1),
+      loop: true,
+    })
+    flutter
+      .connect(filter('bandpass', 38, { Q: 0.7 }))
+      .connect(gain(9 * sound.rasp))
+      .connect(torn.gain)
+    flutter.start()
+    starts.push(flutter)
+    voice.connect(torn)
+    // It's louder than it was, and mustn't crackle.
+    const mixed = gain(1 / (1 + 1.5 * sound.rasp))
+    torn.connect(gain(1 - 0.35 * sound.rasp)).connect(mixed)
+    // Bent out of shape, and more on one side, which a throat does too.
+    const bent = new WaveShaperNode(context, { curve: BENT, oversample: '4x' })
+    const comes = gain(0.6 * sound.rasp)
+    wave(0.31, 0.25 * sound.rasp, comes.gain)
+    wave(0.83, 0.15 * sound.rasp, comes.gain)
+    torn.connect(filter('highpass', 220)).connect(gain(5)).connect(bent)
+    bent.connect(filter('lowpass', 5200)).connect(comes).connect(mixed)
+    voice = mixed
   }
   // A voice that's left as it is goes straight through.
   const plain = !(sound.double || sound.metal || sound.whisper || sound.echo) && voice === into
