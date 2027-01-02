@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:"
+    />
+    <title>Update Norn apps</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#faf7f0, #1b1c20);
+        --fg: light-dark(#26241f, #e6e2da);
+        --muted: light-dark(#6a655a, #a19d94);
+        --line: light-dark(#e2dccd, #34363d);
+        --accent: light-dark(#4d5175, #a9aed6);
+      }
+      body {
+        margin: 0;
+        padding: 1.25rem 1.5rem;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          15px/1.45 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 600;
+      }
+      #summary {
+        margin: 0.15rem 0 0.75rem;
+        color: var(--muted);
+      }
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 0.9rem;
+        padding: 0.7rem 0;
+        border-top: 1px solid var(--line);
+      }
+      img {
+        width: 40px;
+        height: 40px;
+      }
+      .words {
+        flex: 1;
+        min-width: 0;
+      }
+      .name {
+        font-weight: 600;
+      }
+      .state {
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      li[data-state='building'] .state,
+      li[data-state='waiting'] .state {
+        color: var(--accent);
+      }
+      button {
+        padding: 0.35rem 0.9rem;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+      }
+      button:hover:enabled {
+        border-color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      footer {
+        margin-top: 0.75rem;
+        padding-top: 0.9rem;
+        border-top: 1px solid var(--line);
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Update Norn apps</h1>
+    <p id="summary" role="status">Looking for newer versions…</p>
+    <ul id="apps"></ul>
+    <footer><button id="again" disabled>Look again</button></footer>
+    <script type="module" src="page.js"></script>
+  </body>
+</html>

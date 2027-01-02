@@ -21,6 +21,8 @@ look, and the roadmap.
 | `@norn-apps/fetch` | SSRF-safe fetch, Readability extraction | Planned |
 | `@norn-apps/atproto` | OAuth client, identity, instance picker | Planned |
 
+The desktop apps are installed and updated in Windows by the [installer](installer).
+
 ## Working on it
 
 Requires Node 22.18+.

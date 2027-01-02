@@ -1,0 +1,68 @@
+/* global updater */
+const list = document.querySelector('#apps')
+const summary = document.querySelector('#summary')
+const again = document.querySelector('#again')
+const rows = new Map()
+
+function button(text, onClick) {
+  const made = document.createElement('button')
+  made.textContent = text
+  made.addEventListener('click', onClick)
+  return made
+}
+
+function addRow({ id, name, about, icon }) {
+  const row = document.createElement('li')
+  const picture = Object.assign(document.createElement('img'), { src: icon, alt: '' })
+  const words = Object.assign(document.createElement('div'), { className: 'words' })
+  const title = Object.assign(document.createElement('div'), {
+    className: 'name',
+    textContent: name,
+  })
+  const state = Object.assign(document.createElement('div'), {
+    className: 'state',
+    textContent: about,
+  })
+  words.append(title, state)
+  const details = button('Details', () => updater.details(id))
+  details.hidden = true
+  const open = button('Open', () => updater.open(id))
+  open.setAttribute('aria-label', `Open ${name}`)
+  row.append(picture, words, details, open)
+  list.append(row)
+  rows.set(id, { row, state, details })
+}
+
+function sum() {
+  const states = [...rows.values()].map((r) => r.row.dataset.state)
+  const count = (...which) => states.filter((s) => which.includes(s)).length
+  const failed = count('failed')
+  if (failed > 0) return 'Some couldn’t be updated. The versions you have still work.'
+  if (count('waiting') > 0) return 'Close the apps that are waiting, and they’ll be updated.'
+  if (count('done') > 0) return 'Everything is up to date now.'
+  return 'Everything was already up to date.'
+}
+
+updater.onNews(({ id, state, message }) => {
+  const found = rows.get(id)
+  if (!found) return
+  found.row.dataset.state = state
+  found.state.textContent = message
+  found.details.hidden = state !== 'failed'
+  if (state === 'building') summary.textContent = 'Updating. You can keep using your apps.'
+  if (state === 'waiting') summary.textContent = sum()
+})
+
+async function update() {
+  again.disabled = true
+  summary.textContent = 'Looking for newer versions…'
+  const problem = await updater.update()
+  summary.textContent = problem ?? sum()
+  again.disabled = false
+}
+
+again.addEventListener('click', update)
+const apps = await updater.apps()
+apps.forEach(addRow)
+if (apps.length > 0) await update()
+else summary.textContent = 'None of the Norn apps is installed.'

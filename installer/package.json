@@ -1,0 +1,19 @@
+{
+  "name": "@norn-apps/installer",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Installs the Norn apps in Windows from their folders beside this one, and updates them",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "dependencies": {
+    "resedit": "^3.1.1",
+    "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "@norn-apps/config": "*"
+  }
+}
