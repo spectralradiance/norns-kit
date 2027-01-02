@@ -7,7 +7,12 @@ What the Norn apps share for AI, so that each app only has to say what an assist
 - **One history.** What assistants did in every app goes in one folder of the user's, a file a month
   (`2027-01.jsonl`) and a line an entry. An entry keeps what each thing was before and after, so it
   can be undone.
-- **Claude.** `serveTools` offers an app's tools over the Model Context Protocol, to Claude Code,
+- **Models.** `converse` has a model answer, using the tools until it's done: Claude, OpenAI's,
+  Google's, those of any host with an API like OpenAI's, or ones on the computer with Ollama. It tells
+  the app each word and each thing done as it comes. `findModels` lists what there is to choose from.
+- **Keys and chats.** `Keys` keeps the user's keys, encrypted by the system, and `Chats` keeps their
+  conversations, a file each.
+- **Claude, from outside.** `serveTools` offers an app's tools over the Model Context Protocol, to Claude Code,
   Claude Desktop or any other assistant that speaks it. It uses the program's own input and output,
   and opens no port.
 
@@ -33,8 +38,31 @@ await serveTools({
 })
 ```
 
-`runTool` checks an input and runs a tool, for an app's own chat. `canUndo` says whether everything
-an entry changed is still as it left it.
+An app's own chat uses the same tools and history:
 
-Still to come: the models themselves (Claude, others, and ones on the device), with each app's
-choice of them, in place of Verdandi's Python server.
+```ts
+import { converse } from '@norn-apps/ai-core/models'
+
+const messages = [{ role: 'user', text: 'What’s open for the garden?' }]
+await converse({
+  app: 'fylgja',
+  choice: { id: '1', provider: 'ollama', model: 'qwen3:14b', name: 'Qwen 3' },
+  system: 'You’re the assistant in Fylgja.',
+  tools,
+  messages, // what comes of it is added here
+  keep: (entry) => history.add(entry),
+  on: (happening) => show(happening),
+})
+```
+
+What goes wrong comes as a `ModelError`, in words for the user. However it ends, the conversation can
+go on. Messages are only ever added to, since Claude checks that what came before its own words is as
+it was. `sentTo` says who gets what a model reads, if anyone does. One model is never used in place of
+another the user chose, except that Anthropic may pass what a newer Claude model declines to another
+Claude model.
+
+`.` is for an app's page; `./models` and `./node` are for its desktop part, where the keys stay.
+`runTool` checks an input and runs a tool. `canUndo` says whether everything an entry changed is still
+as it left it.
+
+Still to come: the choice of a model for each task that Verdandi has.

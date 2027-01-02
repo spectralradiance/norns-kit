@@ -1,7 +1,7 @@
 {
   "name": "@norn-apps/ai-core",
   "version": "0.0.0",
-  "description": "What the Norn apps share for AI: tools an assistant can use, one history of what it did, and a server that offers an app's tools to Claude",
+  "description": "What the Norn apps share for AI: models, tools they can use, one history of what was done, and a server that offers an app’s tools to Claude",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "repository": {
@@ -27,6 +27,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./models": {
+      "types": "./dist/models/index.d.ts",
+      "default": "./dist/models/index.js"
+    },
     "./node": {
       "types": "./dist/node.d.ts",
       "default": "./dist/node.js"
@@ -41,5 +45,8 @@
   },
   "devDependencies": {
     "@norn-apps/config": "*"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
   }
 }
