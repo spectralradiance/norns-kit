@@ -18,12 +18,13 @@ export interface Floating {
   tint: number
 }
 
-/** Runes, kana, signs of circuits and sums, and plain shapes. */
+/** Runes, kana, signs of circuits and sums, plain shapes, and letters. */
 export const SYMBOLS = [
   [...'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛒᛖᛗᛚᛜᛞ'],
   [...'アイウエオカキクケコサシスセソタナニヌネハヒフホマミムメモヤユラリルレロワン'],
   [...'0123456789'],
   [...'∴∵∞≈≠∂∑√∫◇○△□◎⌁+×'],
+  [...'aghqßøðþæñçéжщюяλωξψאבשעمنهयकमあ한글字人'],
 ]
 export const TINTS = 5
 /** Sizes are kept to these, since a font takes a while to change. */
@@ -45,7 +46,7 @@ export function floating(time: number, aspect: number, yaw: number, look: Look):
   const symbol = (i: number, turn: number) => {
     let at = chance(i, turn, 6) * sum
     let which = 0
-    while (which < 3 && at > look.symbols[which]) at -= look.symbols[which++]
+    while (which < SYMBOLS.length - 1 && at > look.symbols[which]) at -= look.symbols[which++]
     const kind = SYMBOLS[which]
     return kind[Math.floor(chance(i, turn, 5) * kind.length)]
   }

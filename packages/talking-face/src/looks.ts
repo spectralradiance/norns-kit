@@ -1,10 +1,86 @@
 // The angel isn't one person. It passes slowly between three looks, and everything about each of
 // them wanders a little meanwhile, so that it's never quite the same twice.
 
+/** How often what floats is a rune, kana, a digit, a sign, or a letter of some alphabet. */
+type Symbols = [number, number, number, number, number]
+
 /** From its hair down, as hue, saturation and lightness on a dark page. */
 type Color = [hue: number, saturation: number, lightness: number]
 
+/** What's around it, each from 0 to 1. See world.ts. */
+export interface Scenery {
+  hall: number
+  moon: number
+  aurora: number
+  eclipse: number
+  rays: number
+  print: number
+  net: number
+  rings: number
+  snowing: number
+  city: number
+  pines: number
+  trees: number
+  circuits: number
+  gears: number
+  wheels: number
+  wings: number
+  echoes: number
+  shadow: number
+  smoke: number
+  halo: number
+  mist: number
+  snow: number
+  leaves: number
+  breath: number
+  chain: number
+  rain: number
+  coil: number
+  sea: number
+}
+const NOWHERE: Scenery = {
+  hall: 0,
+  moon: 0,
+  aurora: 0,
+  eclipse: 0,
+  rays: 0,
+  print: 0,
+  net: 0,
+  rings: 0,
+  snowing: 0,
+  city: 0,
+  pines: 0,
+  trees: 0,
+  circuits: 0,
+  gears: 0,
+  wheels: 0,
+  wings: 0,
+  echoes: 0,
+  shadow: 0,
+  smoke: 0,
+  halo: 0,
+  mist: 0,
+  snow: 0,
+  leaves: 0,
+  breath: 0,
+  chain: 0,
+  rain: 0,
+  coil: 0,
+  sea: 0,
+}
+
 export interface Look {
+  scenery: Scenery
+  /** Of what's around it. */
+  tints: [Color, Color, Color]
+  /** Lit hard from one side, from 0 to 1. */
+  hard: number
+  /** How dark its hair is, from 0 to 1. */
+  dark: number
+  /** Lines that glow on its skin, seams in it, and a star on its forehead, from 0 to 1. */
+  traces: number
+  seams: number
+  star: number
   /** How wide its face is. */
   width: number
   /** How large its eyes are. */
@@ -41,7 +117,7 @@ export interface Look {
   /** How much it sways and is pulled about. */
   sway: number
   /** How often symbols are runes, kana, digits and signs. */
-  symbols: [number, number, number, number]
+  symbols: Symbols
 }
 
 /** Those it passes between by itself, in the order they come, and then those it has to be asked for. */
@@ -78,7 +154,18 @@ export const looks: Record<LookName, Look> = {
     drifting: 0.6,
     size: 0.9,
     sway: 0.6,
-    symbols: [1, 0.3, 2, 2],
+    symbols: [0, 0, 1, 3, 0],
+    scenery: { ...NOWHERE, rays: 1, net: 0.85 },
+    tints: [
+      [46, 100, 78],
+      [190, 95, 70],
+      [310, 90, 78],
+    ],
+    hard: 0,
+    dark: 0,
+    traces: 1,
+    seams: 0,
+    star: 0,
   },
   // Violet over sea green, with hair cut in points, and partly not there.
   shell: {
@@ -108,7 +195,18 @@ export const looks: Record<LookName, Look> = {
     drifting: 0.9,
     size: 1,
     sway: 1,
-    symbols: [0.4, 2, 3, 0.4],
+    symbols: [0, 2, 3, 0.4, 0],
+    scenery: { ...NOWHERE, eclipse: 1, shadow: 1, smoke: 1, city: 1 },
+    tints: [
+      [282, 90, 84],
+      [262, 60, 66],
+      [250, 38, 54],
+    ],
+    hard: 0.8,
+    dark: 0.8,
+    traces: 0,
+    seams: 1,
+    star: 0,
   },
   // Rose and amber among wires, with one long lock, as if badly tuned in.
   signal: {
@@ -138,7 +236,18 @@ export const looks: Record<LookName, Look> = {
     drifting: 1,
     size: 1.2,
     sway: 1.5,
-    symbols: [2, 2, 0.5, 1],
+    symbols: [0, 3, 0, 1, 0],
+    scenery: { ...NOWHERE, rings: 1, echoes: 1, snowing: 1 },
+    tints: [
+      [345, 90, 80],
+      [28, 85, 72],
+      [262, 70, 76],
+    ],
+    hard: 0.15,
+    dark: 0.35,
+    traces: 0,
+    seams: 0,
+    star: 0,
   },
   // Frost and violet, with hair to her waist. One side of her lives and the other doesn't.
   hel: {
@@ -168,9 +277,163 @@ export const looks: Record<LookName, Look> = {
     drifting: 0.8,
     size: 1.3,
     sway: 0.5,
-    symbols: [5, 0, 0, 0.6],
+    symbols: [1, 0, 0, 0, 0],
+    scenery: { ...NOWHERE, hall: 1, trees: 1, mist: 1, snow: 0.9 },
+    tints: [
+      [212, 35, 84],
+      [138, 48, 62],
+      [246, 32, 62],
+    ],
+    hard: 0.35,
+    dark: 0.3,
+    traces: 0,
+    seams: 0,
+    star: 0,
   },
 }
+
+/** What they have in common, whose heads are their own. */
+const plain = {
+  width: 1,
+  eyes: 1,
+  chin: 0,
+  fringe: 0.7,
+  slant: 0,
+  length: 0,
+  lock: 0,
+  long: 0,
+  dead: 0,
+  points: 0,
+  streams: 0,
+  speed: 0.5,
+  echo: 0,
+  wires: 0,
+  dark: 0,
+  traces: 0,
+  seams: 0,
+  star: 0,
+}
+
+/** Those who aren't an angel. */
+export const others: Record<'wolf' | 'serpent' | 'robot' | 'human', Look> = {
+  // Silver and slate under a moon, with amber eyes.
+  wolf: {
+    ...plain,
+    colors: [
+      [210, 30, 88],
+      [214, 26, 78],
+      [220, 26, 66],
+      [228, 30, 52],
+    ],
+    light: [40, 100, 64],
+    solid: 0.95,
+    circling: 0,
+    drifting: 0.35,
+    size: 1.2,
+    sway: 0.15,
+    symbols: [1, 0, 0, 0, 0],
+    scenery: { ...NOWHERE, moon: 0.9, aurora: 0.85, pines: 1, snow: 0.6, breath: 1, chain: 1 },
+    tints: [
+      [212, 35, 84],
+      [158, 70, 66],
+      [222, 40, 56],
+    ],
+    hard: 0.3,
+  },
+  // Sea green and deep blue, with eyes like lamps under water.
+  serpent: {
+    ...plain,
+    colors: [
+      [96, 62, 76],
+      [142, 58, 64],
+      [172, 66, 54],
+      [202, 66, 48],
+    ],
+    light: [66, 100, 66],
+    solid: 0.96,
+    circling: 0,
+    drifting: 0.4,
+    size: 1.2,
+    sway: 0.55,
+    symbols: [1, 0, 0, 0, 0],
+    scenery: { ...NOWHERE, coil: 0.95, sea: 1, rain: 0.9 },
+    tints: [
+      [86, 48, 82],
+      [162, 52, 54],
+      [204, 58, 60],
+    ],
+    hard: 0.3,
+  },
+  // Brass, copper, and the green it goes with age.
+  robot: {
+    ...plain,
+    colors: [
+      [42, 80, 76],
+      [32, 76, 66],
+      [22, 66, 60],
+      [168, 38, 54],
+    ],
+    light: [150, 95, 70],
+    solid: 1,
+    streams: 0.12,
+    circling: 0.4,
+    drifting: 0.7,
+    size: 0.9,
+    sway: 0.1,
+    symbols: [0, 0, 5, 2, 0],
+    scenery: { ...NOWHERE, gears: 0.9, circuits: 1 },
+    tints: [
+      [36, 80, 66],
+      [150, 55, 56],
+      [20, 62, 58],
+    ],
+    hard: 0.2,
+  },
+  // Warm, by evening light.
+  human: {
+    ...plain,
+    colors: [
+      [24, 52, 66],
+      [26, 78, 82],
+      [16, 72, 76],
+      [350, 46, 62],
+    ],
+    light: [196, 70, 74],
+    solid: 0.97,
+    circling: 0.5,
+    drifting: 1,
+    size: 1.1,
+    sway: 0.2,
+    symbols: [0, 0, 0, 0, 1],
+    scenery: { ...NOWHERE, print: 1, leaves: 1 },
+    tints: [
+      [22, 62, 68],
+      [350, 85, 76],
+      [42, 85, 66],
+    ],
+    hard: 0.15,
+    dark: 0.2,
+  },
+}
+
+/** Whichever of its looks the angel has now, it has wings, and some of what's around that one. */
+const winged = (look: Look): Look => ({
+  ...look,
+  scenery: {
+    ...NOWHERE,
+    wings: 1,
+    halo: 1,
+    wheels: 0.9,
+    rays: look.scenery.rays * 0.5,
+    shadow: look.scenery.shadow * 0.6,
+    rings: look.scenery.rings * 0.5,
+  },
+  star: 1,
+  traces: 0,
+  long: 0.8,
+  // Gold over its own colours.
+  tints: [[48, 90, 82], look.tints[1], look.tints[2]],
+})
 
 /** Seconds for each, of which the last part is spent becoming the next. */
 export const EACH = 32
@@ -200,6 +463,6 @@ export function lookAt(at: number): Look {
   // A page's first picture can be from just before whatever asked for it.
   const time = Math.max(0, at)
   const turn = Math.floor(time / EACH)
-  const [from, to] = [turn, turn + 1].map((n) => looks[LOOKS[n % COMING]])
+  const [from, to] = [turn, turn + 1].map((n) => winged(looks[LOOKS[n % COMING]]))
   return passing(from, to, (time - turn * EACH - (EACH - BECOMING)) / BECOMING, time)
 }

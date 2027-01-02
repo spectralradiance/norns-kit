@@ -7,6 +7,8 @@ export interface Frame {
   ink: string[][]
   /** The eyes and other lights. */
   accent: string[]
+  /** Lines that glow on its skin. */
+  marks: string[]
   /** How many characters to the side each row has slipped. */
   slip: Float32Array
   /** Runes where other characters were, and loose ones around the head. */
@@ -52,6 +54,7 @@ export function disturb(
 ): Frame {
   const ink = Array.from({ length: LAYERS }, () => [] as string[])
   const accent: string[] = []
+  const marks: string[] = []
   const slip = new Float32Array(rows)
   const strays: Frame['strays'] = []
   // It changes a few times a second and never flashes: what changes is where things are.
@@ -100,6 +103,7 @@ export function disturb(
   for (let row = 0; row < rows; row++) {
     const lines = Array.from({ length: LAYERS }, () => '')
     let eyes = ''
+    let glowing = ''
     // The neck comes apart towards the bottom, instead of being cut off.
     const fading = Math.max(0, (row / rows - 0.84) / 0.16)
     const swept = thinking && Math.abs(row / rows - sweep) < 0.07
@@ -118,10 +122,16 @@ export function disturb(
         // Gone.
       } else if (made === Part.eye) {
         eyes += '@'
+        glowing += ' '
+        for (let l = 0; l < LAYERS; l++) lines[l] += ' '
+        continue
+      } else if (made === Part.mark) {
+        eyes += ' '
+        glowing += '#'
         for (let l = 0; l < LAYERS; l++) lines[l] += ' '
         continue
       } else if (
-        (made === Part.skin || made === Part.hair || made === Part.bone) &&
+        (made === Part.skin || made === Part.fur || made === Part.hair || made === Part.bone) &&
         chance(row, column, beat) < (swept ? 0.45 : 0.012 * glitch) * (glitch ? 1 : 0)
       ) {
         strays.push({ row, column, rune: runeAt(column, row, beat), strength: 0.9 })
@@ -149,12 +159,14 @@ export function disturb(
         layer = Math.min(LAYERS - 1, Math.floor(level * LAYERS))
       }
       eyes += ' '
+      glowing += ' '
       for (let l = 0; l < LAYERS; l++) lines[l] += l === layer ? char : ' '
     }
     for (let l = 0; l < LAYERS; l++) ink[l].push(lines[l])
     accent.push(eyes)
+    marks.push(glowing)
   }
-  return { ink, accent, slip, strays }
+  return { ink, accent, marks, slip, strays }
 }
 
 /** How many streams there are for each radian round the head. */

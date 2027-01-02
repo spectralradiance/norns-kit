@@ -54,6 +54,8 @@ export const sounds: Record<LookName | Exclude<Kind, 'angel'>, Sound> = {
   hel: { ...PLAIN, pitch: 0.8, low: 4, high: -2, whisper: 0.5, double: 0.2, hall: 0.9, echo: 0.2 },
   human: PLAIN,
   wolf: { ...PLAIN, pitch: 0.74, low: 5, high: -3, rough: 0.3 },
+  // From deep under water, and very large.
+  serpent: { ...PLAIN, pitch: 0.77, low: 5, whisper: 0.35, hall: 0.8, echo: 0.14 },
   robot: { ...PLAIN, pitch: 0.97, thin: 0.25, metal: 0.6, rough: 0.2 },
 }
 

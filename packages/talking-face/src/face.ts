@@ -1,9 +1,10 @@
 import { disturb, type Frame, LAYERS } from './glitch.ts'
 import { floating, SIZES, type Floating } from './depth.ts'
 import { heads, type Kind, type Pose } from './heads.ts'
-import { type Look, lookAt, type LookName, looks, passing } from './looks.ts'
+import { type Look, lookAt, type LookName, looks, others, passing } from './looks.ts'
 import { look, picture, type Picture } from './light.ts'
 import { CLOSED, type Mouth, toward } from './mouth.ts'
+import { layer, type Layer, SPAN, linesOf, REMEMBERS, STEPS, surroundings } from './world.ts'
 
 export type Doing = 'resting' | 'listening' | 'thinking' | 'speaking'
 
@@ -17,11 +18,14 @@ export interface FaceOptions {
   doing?: Doing
   /** How much it breaks up: 0 for not at all, to 1. By default 0.5. */
   glitch?: number
-  /** How many lines of characters it's made of. By default 46, or 58 for the angel. */
+  /** How many lines of characters it's made of. By default 64. */
   lines?: number
   /** For the angel: one of its looks. When this changes, it becomes the other over some seconds. By
    * default it passes slowly between them all. */
   look?: LookName
+  /** For what's around it to fill more than its own canvas: one behind it, as large as that may be.
+   * It stays where the face is, and is drawn as far as this goes. */
+  scene?: HTMLCanvasElement | null
 }
 
 export interface ShownFace {
@@ -34,9 +38,14 @@ export interface ShownFace {
 const FONT = "'Cascadia Mono', Consolas, Menlo, 'DejaVu Sans Mono', monospace"
 /** A line's height for a character's width, a little tighter than in text. */
 const TALL = 1.7
-/** Seconds in which it becomes another. */
+/** Seconds in which it becomes another, and someone with another head. */
 const BECOMES = 7
-const STRENGTH = [0.5, 0.68, 0.84, 1]
+const TURNS = 1.5
+const LINES = 64
+/** Seconds between two pictures of what's around it, which moves slowly. */
+const SLOWLY = 1 / 13
+/** About how many characters it's made of at most, which are larger when it fills a large place. */
+const MANY = 17_000
 const SHEER = [0.3, 0.5, 0.78, 1]
 
 /**
@@ -53,8 +62,21 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
   const shownAt = performance.now()
   let mouth = CLOSED
   let pose: Pose = { ...CLOSED, ...restOf(now.kind), roll: 0, eyes: 1, lookX: 0, lookY: 0 }
-  let wanted: LookName | undefined
-  let becoming: { from: Look; since: number } = { from: looks.code, since: -99 }
+  let wanted = ''
+  let becoming = { from: looks.code, since: -99, takes: BECOMES }
+  let head: Kind | undefined
+  /** What it said and how it was, lately, the last first. */
+  let lately: { at: number; open: number; part: Uint8Array }[] = []
+  let around:
+    | {
+        behind: Layer
+        front: Layer
+        at: number
+        drawn: [string[][][], string[][][]]
+        place: Place
+        scene?: HTMLCanvasElement
+      }
+    | undefined
   let blink = 2
   /** How far its streams have run, which isn't always as fast. */
   let flow = 50
@@ -67,7 +89,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     const since = (at - last) / 1000
     const calm = now.doing !== 'speaking' && mouth.open + mouth.teeth < 0.02
     // Often enough for lips, and less when nothing is being said.
-    if (since < (calm ? 1 / 12 : heads[now.kind].glows ? 1 / 20 : 1 / 26) - 0.004) return
+    if (since < (calm ? 1 / 12 : 1 / 20) - 0.004) return
     last = at
     const time = (at - began) / 1000
     const seconds = Math.min(since, 0.2)
@@ -78,16 +100,22 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     for (const key of ['yaw', 'pitch', 'roll', 'lookX', 'lookY'] as const)
       pose[key] += (aim[key] - pose[key]) * ease
     const clock = (at - shownAt) / 1000
-    if (now.look !== wanted) {
+    const who = now.kind + (now.look ?? '')
+    if (who !== wanted) {
       // The first is there at once.
-      becoming = { from: pose.look ?? looks[now.look ?? 'code'], since: pose.look ? clock : -99 }
-      wanted = now.look
+      becoming = {
+        from: pose.look ?? looks.code,
+        since: pose.look ? clock : -99,
+        takes: head === now.kind ? BECOMES : TURNS,
+      }
+      head = now.kind
+      wanted = who
     }
-    let its = looks[now.look ?? 'code']
-    if (!still.matches)
-      its = now.look
-        ? passing(becoming.from, its, (clock - becoming.since) / BECOMES, clock)
-        : lookAt(clock)
+    const cycles = now.kind === 'angel' && !now.look
+    let its = now.kind !== 'angel' ? others[now.kind] : now.look ? looks[now.look] : lookAt(clock)
+    const by = still.matches ? 1 : (clock - becoming.since) / becoming.takes
+    // Passing from each to the next, it wanders already.
+    if (by < 1 || !(cycles || still.matches)) its = passing(becoming.from, its, by, clock)
     if (!still.matches) flow += seconds * its.speed
     pose = { ...pose, look: its, ...mouth, eyes: time > blink ? 0.05 : 1 }
     draw(still.matches ? 0 : (now.glitch ?? 0.5), time)
@@ -99,7 +127,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     if (!wide || !high) return
     const [w, h] = [Math.round(wide * scale), Math.round(high * scale)]
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h]
-    const rows = Math.max(12, now.lines ?? heads[now.kind].lines ?? 46)
+    const rows = Math.max(12, now.lines ?? LINES)
     const cellH = high / rows
     const size = measured(context, cellH / TALL)
     const cellW = cellH / TALL
@@ -110,16 +138,16 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     const style = getComputedStyle(canvas)
     const ink = style.color
     const lightInk = isLight(ink)
-    const glows = heads[now.kind].glows
     const its = pose.look!
-    const colors = glows ? its.colors : undefined
     const made = disturb(view, {
       time,
       glitch,
       lightInk,
       thinking: now.doing === 'thinking',
       jolt: now.jolt?.(),
-      ...(glows && { flow, streams: its.streams, sway: its.sway }),
+      flow,
+      streams: its.streams,
+      sway: its.sway,
     })
     context.setTransform(scale, 0, 0, scale, 0, 0)
     context.clearRect(0, 0, wide, high)
@@ -127,31 +155,124 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     context.font = `${size}px ${FONT}`
     context.textBaseline = 'middle'
     const of = (name: string, other: string) => style.getPropertyValue(name).trim() || other
-    let body: string | CanvasGradient = ink
-    if (colors) {
-      body = context.createLinearGradient(0, high * 0.1, 0, high * 0.95)
-      colors.forEach(([hue, saturation, lightness], i) => {
-        const wander = still.matches ? 0 : Math.sin(time * 0.21 + i * 1.3) * 12
-        const color = colorOf([hue + wander, saturation, lightness], lightInk)
-        const stop = i / (colors.length - 1)
-        ;(body as CanvasGradient).addColorStop(stop, of(`--face-glow-${i + 1}`, color))
-      })
+    const body = context.createLinearGradient(0, high * 0.1, 0, high * 0.95)
+    its.colors.forEach(([hue, saturation, lightness], i) => {
+      const wander = still.matches ? 0 : Math.sin(time * 0.21 + i * 1.3) * 12
+      const color = colorOf([hue + wander, saturation, lightness], lightInk)
+      body.addColorStop(i / (its.colors.length - 1), of(`--face-glow-${i + 1}`, color))
+    })
+    const tints = its.tints.map((tint) => colorOf(tint, lightInk))
+    paint(context, made, { cellW, cellH, glitch, time, ink: body, solid: its.solid }, [
+      colorOf(its.light, lightInk),
+      tints[0],
+      of('--face-ghost-1', '#ff4d8d'),
+      of('--face-ghost-2', '#35c9ff'),
+    ])
+    const when = still.matches ? 0 : time
+    shine(context, { w, h, high, time, cellH, lightInk, glitch })
+    surround(context, { w, h, scale, wide, high, size, time: when, yaw: pose.yaw, lightInk, its })
+
+    // Where it is. Drawn last, but behind all that's there already.
+    const aside = (wide - columns * cellW) / 2
+    const scene = now.scene ?? undefined
+    const [face, place] = [scene && canvas.getBoundingClientRect(), scene?.getBoundingClientRect()]
+    // In the face's own canvas: where it begins, how large it is, and how large a character.
+    let at = { left: aside, top: 0, cellW, cellH, columns, rows }
+    if (face && place && place.width && place.height) {
+      const tallest = Math.max(cellH, Math.sqrt((place.width * place.height * TALL) / MANY))
+      at = {
+        left: place.left - face.left,
+        top: place.top - face.top,
+        cellW: tallest / TALL,
+        cellH: tallest,
+        columns: Math.ceil((place.width / tallest) * TALL),
+        rows: Math.ceil(place.height / tallest),
+      }
     }
-    paint(
-      context,
-      made,
-      { cellW, cellH, glitch, time, ink: body, solid: glows ? its.solid : undefined },
-      [
-        glows ? colorOf(its.light, lightInk) : of('--face-accent', '#5fd7e6'),
-        of('--face-ghost-1', '#ff4d8d'),
-        of('--face-ghost-2', '#35c9ff'),
-      ],
-    )
-    if (glows) {
-      shine(context, { w, h, high, time, cellH, lightInk, glitch })
-      const when = still.matches ? 0 : time
-      surround(context, { w, h, scale, wide, high, size, time: when, yaw: pose.yaw, lightInk, its })
+    const same =
+      around && Object.entries(at).every(([k, v]) => around!.place[k as keyof Place] === v)
+    if (!same || !around || around.scene !== scene) {
+      if (around?.scene && around.scene !== scene) wipe(around.scene)
+      const unit = SPAN / ((Math.min(rows * TALL, columns) / 2) * cellW)
+      const where = {
+        x: (at.left + at.cellW / 2 - wide / 2) * unit,
+        y: (high / 2 - at.top - at.cellH / 2) * unit,
+        across: at.cellW * unit,
+        down: at.cellH * unit,
+      }
+      around = {
+        behind: layer(at.columns, at.rows, TALL, where),
+        front: layer(at.columns, at.rows, TALL, where),
+        at: -99,
+        drawn: [[], []],
+        place: at,
+        scene,
+      }
+      // Of another size now.
+      lately = lately.map(({ at: when, open }) => ({ at: when, open, part: new Uint8Array() }))
     }
+    const fresh = Math.abs(time - around.at) > SLOWLY
+    if (fresh) {
+      const ago = (seconds: number) => lately.find((one) => one.at <= time - seconds)
+      lately = lately.filter((one) => one.at > time - REMEMBERS)
+      const part = scene ? seenFrom(view, at, { cellW, cellH, aside }) : view.part.slice()
+      lately.unshift({ at: time, open: pose.open, part })
+      const { behind, front } = around
+      surroundings(
+        behind,
+        front,
+        its.scenery,
+        {
+          time: when,
+          yaw: pose.yaw,
+          said: (seconds) => (still.matches ? 0 : (ago(seconds)?.open ?? 0)),
+          seen: (seconds) => ago(seconds)?.part,
+          thinking: now.doing === 'thinking',
+        },
+        { columns: at.columns, part },
+      )
+      around = { ...around, at: time, drawn: [linesOf(behind), linesOf(front)] }
+    }
+    const [behind, front] = around.drawn
+    const letters = `${measured(context, at.cellW)}px ${FONT}`
+    const write = (on: CanvasRenderingContext2D, all: string[][][]) => {
+      on.textAlign = 'start'
+      on.textBaseline = 'middle'
+      on.font = letters
+      for (const [tint, steps] of all.entries()) {
+        on.fillStyle = tints[tint]
+        for (const [step, rowsOf] of steps.entries()) {
+          on.globalAlpha = (step + 0.7) / (STEPS + 0.2)
+          for (const [row, text] of rowsOf.entries())
+            if (text) on.fillText(text, 0, (row + 0.5) * at.cellH)
+        }
+      }
+      on.globalAlpha = 1
+    }
+    context.save()
+    context.translate(at.left, at.top)
+    if (!scene) {
+      context.globalCompositeOperation = 'destination-over'
+      write(context, behind)
+      context.globalCompositeOperation = 'source-over'
+    }
+    write(context, front)
+    context.restore()
+    if (!fresh || !scene || !place || !face) return
+    const [sw, sh] = [Math.round(place.width * scale), Math.round(place.height * scale)]
+    if (scene.width !== sw || scene.height !== sh) [scene.width, scene.height] = [sw, sh]
+    const far = scene.getContext('2d')!
+    far.setTransform(scale, 0, 0, scale, 0, 0)
+    far.clearRect(0, 0, place.width, place.height)
+    write(far, behind)
+    // What's in front of the face is there already.
+    far.save()
+    far.beginPath()
+    far.rect(0, 0, place.width, place.height)
+    far.rect(-at.left, -at.top, wide, high)
+    far.clip('evenodd')
+    write(far, front)
+    far.restore()
   }
 
   frame = requestAnimationFrame(tick)
@@ -159,8 +280,42 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     set(changes) {
       now = { ...now, ...changes }
     },
-    remove: () => cancelAnimationFrame(frame),
+    remove() {
+      cancelAnimationFrame(frame)
+      if (around?.scene) wipe(around.scene)
+    },
   }
+}
+
+const wipe = (canvas: HTMLCanvasElement) =>
+  canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height)
+
+/** Where a grid of characters is in the face's canvas. */
+interface Place {
+  left: number
+  top: number
+  cellW: number
+  cellH: number
+  columns: number
+  rows: number
+}
+
+/** The parts of the head as they are in a grid that's larger than its own, and coarser. */
+function seenFrom(
+  { part, columns, rows }: Picture,
+  at: Place,
+  { cellW, cellH, aside }: { cellW: number; cellH: number; aside: number },
+) {
+  const made = new Uint8Array(at.columns * at.rows)
+  for (let row = 0; row < at.rows; row++) {
+    const y = Math.floor((at.top + (row + 0.5) * at.cellH) / cellH)
+    if (y < 0 || y >= rows) continue
+    for (let column = 0; column < at.columns; column++) {
+      const x = Math.floor((at.left + (column + 0.5) * at.cellW - aside) / cellW)
+      if (x >= 0 && x < columns) made[row * at.columns + column] = part[y * columns + x]
+    }
+  }
+  return made
 }
 
 /** Darker and greyer on a light page. */
@@ -168,12 +323,6 @@ const colorOf = ([hue, saturation, lightness]: readonly number[], lightInk: bool
   lightInk
     ? `hsl(${hue} ${saturation}% ${lightness}%)`
     : `hsl(${hue} ${saturation * 0.65}% ${lightness * 0.56}%)`
-
-/** What floats around it. */
-const FLOATING = {
-  light: ['#7fe9ff', '#b9a2ff', '#ff9fdc', '#9dffcf', '#ff9a86'],
-  dark: ['#0f7d9c', '#5f4bd0', '#a8327f', '#1f7a55', '#b0442f'],
-}
 
 /** Light spreads from it, and a soft band passes down it, as in something projected. */
 function shine(
@@ -244,7 +393,7 @@ function surround(
   },
 ) {
   const all = floating(time, wide / high, yaw, its)
-  const tints = FLOATING[lightInk ? 'light' : 'dark']
+  const tints = [...its.tints, its.light, its.colors[1]].map((c) => colorOf(c, lightInk))
   const put = (which: Floating[]) => {
     context.textAlign = 'center'
     context.textBaseline = 'middle'
@@ -274,6 +423,9 @@ function surround(
   context.restore()
 }
 
+/** As `colorOf` writes them. */
+const clear = (color: string, by: number) => color.replace(')', ` / ${by})`)
+
 /** Wires hang across behind everything, and something passes along them. */
 function wires(
   context: CanvasRenderingContext2D,
@@ -295,14 +447,14 @@ function wires(
     const tint = tints[i % 2 ? 1 : 0]
     const at = ((time * (0.05 + 0.02 * i) + i * 0.3) % 1.4) - 0.2
     const color = context.createLinearGradient(0, 0, wide, 0)
-    color.addColorStop(0, `${tint}00`)
+    color.addColorStop(0, clear(tint, 0))
     for (const [where, strength] of [
-      [Math.max(0.08, Math.min(0.9, at - 0.06)), '30'],
-      [Math.max(0.09, Math.min(0.91, at)), at > 0.09 && at < 0.91 ? 'c0' : '30'],
-      [Math.max(0.1, Math.min(0.92, at + 0.06)), '30'],
+      [Math.max(0.08, Math.min(0.9, at - 0.06)), 0.19],
+      [Math.max(0.09, Math.min(0.91, at)), at > 0.09 && at < 0.91 ? 0.75 : 0.19],
+      [Math.max(0.1, Math.min(0.92, at + 0.06)), 0.19],
     ] as const)
-      color.addColorStop(where, tint + strength)
-    color.addColorStop(1, `${tint}00`)
+      color.addColorStop(where, clear(tint, strength))
+    color.addColorStop(1, clear(tint, 0))
     context.globalAlpha = Math.min(1, all)
     context.strokeStyle = color
     context.beginPath()
@@ -347,16 +499,16 @@ interface Measures {
   cellH: number
   glitch: number
   time: number
-  ink: string | CanvasGradient
-  /** For light: how little is seen through it. */
-  solid?: number
+  ink: CanvasGradient
+  /** How little is seen through it. */
+  solid: number
 }
 
 function paint(
   context: CanvasRenderingContext2D,
-  { ink, accent, slip, strays }: Frame,
+  { ink, accent, marks, slip, strays }: Frame,
   { cellW, cellH, glitch, time, ink: color, solid }: Measures,
-  [light, ghost1, ghost2]: string[],
+  [light, marked, ghost1, ghost2]: string[],
 ) {
   const line = (text: string, row: number, by = 0) => {
     if (text.trim()) context.fillText(text, (slip[row] + by) * cellW, (row + 0.5) * cellH)
@@ -378,14 +530,14 @@ function paint(
   for (let l = 0; l < LAYERS; l++)
     ink[l].forEach((text, row) => {
       // Light can be seen through, and more so in some places, which move.
-      const clear = solid
-        ? solid + (1 - solid) * 0.9 * Math.sin(row * 0.21 - (glitch ? time * 0.8 : 0))
-        : 1
-      context.globalAlpha = (solid ? SHEER : STRENGTH)[l] * clear
+      const clear = solid + (1 - solid) * 0.9 * Math.sin(row * 0.21 - (glitch ? time * 0.8 : 0))
+      context.globalAlpha = SHEER[l] * clear
       line(text, row)
     })
-  context.fillStyle = light
   context.globalAlpha = 1
+  context.fillStyle = marked
+  marks.forEach((text, row) => line(text, row))
+  context.fillStyle = light
   accent.forEach((text, row) => line(text, row))
   // One at a time: runes come from another font, where they aren't all as wide.
   context.textAlign = 'center'

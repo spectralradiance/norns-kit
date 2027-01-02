@@ -1,7 +1,7 @@
 {
   "name": "@norn-apps/talking-face",
   "version": "0.0.0",
-  "description": "A face drawn in characters, an angel of light, a human, a wolf or a robot, whose mouth follows a voice as it's heard",
+  "description": "A face drawn in characters, an angel of light, a human, a wolf, a serpent or a robot, whose mouth follows a voice as it's heard",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "repository": {

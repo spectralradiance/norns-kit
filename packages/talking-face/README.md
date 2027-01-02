@@ -1,8 +1,7 @@
 # @norn-apps/talking-face
 
 A face drawn in characters, which breaks up a little as it talks: an angel made of light, a human, a
-wolf or a robot. Its mouth
-follows a voice by the sound alone, so any voice and any language will do. Nothing is recorded, and it has
+wolf, a serpent or a robot, each in a place of its own. Its mouth follows a voice by the sound alone, so any voice and any language will do. Nothing is recorded, and it has
 no dependencies.
 
 ```tsx
@@ -25,11 +24,12 @@ face.remove()
 
 | Option   | For                                                                                                 |
 | -------- | --------------------------------------------------------------------------------------------------- |
-| `kind`   | `angel`, `human`, `wolf` or `robot`                                                                 |
+| `kind`   | `angel`, `human`, `wolf`, `serpent` or `robot`                                                      |
 | `mouth`  | Gives the mouth to show now. `voice.mouth`, or your own: `{ open, wide, teeth }`                    |
 | `doing`  | `resting`, `listening` (turns to you), `thinking` (looks away, and runes run down it) or `speaking` |
 | `glitch` | 0 for none, to 1. By default 0.5                                                                    |
-| `lines`  | How many lines of characters it's made of. By default 46, or 58 for the angel                       |
+| `scene`  | Another canvas for what's around it to fill: see _Looks_                                            |
+| `lines`  | How many lines of characters it's made of. By default 64                                            |
 
 ## Hearing the voice
 
@@ -56,17 +56,31 @@ saying the same words, or in a great hall. `PLAIN` is the voice as it was. Ask t
 
 ## Looks
 
-It takes the size CSS gives the canvas and is drawn in its `color`, light on dark or dark on light.
-`--face-accent` is for its eyes, and `--face-ghost-1` and `--face-ghost-2` for the edges that show beside it. The angel
-has colours of its own, `--face-glow-1` to `--face-glow-4` from its hair down.
+It takes the size CSS gives the canvas, and is light on dark or dark on light as its `color` is. Each has
+colours of its own. `--face-glow-1` to `--face-glow-4` change those of the head, from the top down, and
+`--face-ghost-1` and `--face-ghost-2` the edges that show beside it.
 
-The angel is made in layers: wires and large, faint symbols behind it, an echo of itself, the face, which
-can be seen through, and small bright symbols in front, some of them going round its head. Light runs down
-it in streams.
+All of it is made in layers: where it is, behind it; large, faint symbols; an echo of itself; the face, which
+can be seen through; and what's in front. What's around each comes from who it is (`src/world.ts`):
 
-It passes slowly between three looks, `code`, `shell` and `signal`, each with its own face, hair, colours,
-symbols and ways of moving, about half a minute for each. To choose, give `look`, and when that changes it
-becomes the other over some seconds. `hel`, who is half alive, comes only when she's chosen.
+| Who       | Around it                                                                                 |
+| --------- | ----------------------------------------------------------------------------------------- |
+| `angel`   | Three rows of feathers to each side, a halo, and wheels that turn within each other       |
+| `code`    | Light: a sun's rays, rings where it's split into colours, and lines that glow on its skin |
+| `shell`   | Shadow: an eclipse over a city, hard light from one side, and a shadow that follows late  |
+| `signal`  | A faint sound: its own voice as rings and as a line, and outlines of itself, fading       |
+| `hel`     | A hall, with a tree in leaf on her living side and a bare one on the other, mist and snow |
+| `wolf`    | Fenrir: a moon, northern lights, pines, his breath, and the chain that once held him      |
+| `serpent` | Jörmungandr: his own coil around the world, with its tail in its mouth, the sea and rain  |
+| `robot`   | Gears that drive each other, and circuits with something passing along them               |
+| `human`   | A fingerprint as large as a room, with a heartbeat through it, leaves, and many alphabets |
+
+To have that fill a page or a window and not only its own canvas, give `scene`: another canvas, behind the
+face and as large as you like. It's drawn around wherever the face is. It's best faint behind words.
+
+The angel passes slowly between three looks, `code`, `shell` and `signal`, with wings in all of them, about
+half a minute for each. To have one of those as itself, give `look`, and when that changes it becomes the
+other over some seconds. `hel`, who is half alive, comes only when she's chosen.
 
 It never flashes. For people who've asked their computer for less motion, only the mouth and eyes move.
 Screen readers pass over it, so say what it's doing in words as well.
