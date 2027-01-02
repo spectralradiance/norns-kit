@@ -50,12 +50,12 @@ test('what floats is behind and in front, never solid, and fades in and out', ()
   expect(was.some(({ z }) => z < 0) && was.some(({ z }) => z > 0)).toBe(true)
   for (let time = 0.04; time < 60; time += 0.04) {
     const now = floating(time, 1.9, 0.2, looks.code)
-    now.forEach(({ opacity }, i) => {
-      expect(opacity).toBeGreaterThanOrEqual(0)
-      expect(opacity).toBeLessThan(0.9)
-      // Going round, it's fainter behind the head than in front, and passes to that at its side.
-      if (i % 3) expect(Math.abs(opacity - was[i].opacity)).toBeLessThan(0.06)
-    })
+    const all = now.map(({ opacity }) => opacity)
+    expect(Math.min(...all)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...all)).toBeLessThan(0.9)
+    // Going round, it's fainter behind the head than in front, and passes to that at its side.
+    const steps = all.map((opacity, i) => (i % 3 ? Math.abs(opacity - was[i].opacity) : 0))
+    expect(Math.max(...steps)).toBeLessThan(0.06)
     was = now
   }
 })

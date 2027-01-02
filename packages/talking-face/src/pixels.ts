@@ -195,14 +195,22 @@ export function specks(
     cell,
     aside,
     tints,
-  }: { wide: number; high: number; cell: number; aside: number; tints: readonly string[] },
+    metals,
+  }: {
+    wide: number
+    high: number
+    cell: number
+    aside: number
+    tints: readonly string[]
+    metals: readonly string[]
+  },
 ) {
-  for (const { x, y, size, opacity, tint } of which) {
+  for (const { x, y, size, opacity, tint, rune } of which) {
     if (opacity < 0.05) continue
     const [left, top] = [wide / 2 + (x * high) / 2 - aside, ((y + 1) * high) / 2]
     const across = Math.max(1, Math.round(size * 0.8)) * cell
     on.globalAlpha = opacity
-    on.fillStyle = tints[tint]
+    on.fillStyle = rune ? metals[tint % 3] : tints[tint]
     on.fillRect(
       Math.round(left / cell) * cell + aside,
       Math.round(top / cell) * cell,

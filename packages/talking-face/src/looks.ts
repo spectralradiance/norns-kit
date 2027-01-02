@@ -115,8 +115,6 @@ export interface Look {
   /** How much circles it, and how much drifts by. */
   circling: number
   drifting: number
-  /** Of all that floats. */
-  size: number
   /** How much it sways and is pulled about. */
   sway: number
   /** How often symbols are runes, kana, digits and signs. */
@@ -168,7 +166,6 @@ export const looks: Record<LookName, Look> = {
     wires: 0.25,
     circling: 1,
     drifting: 0.6,
-    size: 0.9,
     sway: 0.6,
     symbols: [0, 0, 1, 3, 0],
     scenery: { ...NOWHERE, rays: 1, net: 0.85 },
@@ -210,7 +207,6 @@ export const looks: Record<LookName, Look> = {
     wires: 0.4,
     circling: 0.5,
     drifting: 0.9,
-    size: 1,
     sway: 1,
     symbols: [0, 2, 3, 0.4, 0],
     scenery: { ...NOWHERE, eclipse: 1, shadow: 1, smoke: 1, city: 1 },
@@ -252,7 +248,6 @@ export const looks: Record<LookName, Look> = {
     wires: 1,
     circling: 0.3,
     drifting: 1,
-    size: 1.2,
     sway: 1.5,
     symbols: [0, 3, 0, 1, 0],
     scenery: { ...NOWHERE, rings: 1, echoes: 1, snowing: 1 },
@@ -294,7 +289,6 @@ export const looks: Record<LookName, Look> = {
     wires: 0,
     circling: 0.9,
     drifting: 0.8,
-    size: 1.3,
     sway: 0.5,
     symbols: [1, 0, 0, 0, 0],
     scenery: { ...NOWHERE, hall: 1, trees: 1, mist: 1, snow: 0.9 },
@@ -336,7 +330,6 @@ export const looks: Record<LookName, Look> = {
     wires: 0,
     circling: 0.3,
     drifting: 0.5,
-    size: 1,
     sway: 0.4,
     symbols: [0, 2, 2, 0.5, 0],
     scenery: { ...NOWHERE, moon: 1, sea: 1, mist: 0.6 },
@@ -378,7 +371,6 @@ export const looks: Record<LookName, Look> = {
     wires: 0.35,
     circling: 0.5,
     drifting: 0.6,
-    size: 1,
     sway: 0.8,
     symbols: [0, 2, 3, 0.4, 0],
     scenery: { ...NOWHERE, city: 1, rain: 0.9, circuits: 0.8, smoke: 0.6 },
@@ -420,7 +412,6 @@ export const looks: Record<LookName, Look> = {
     wires: 1,
     circling: 0.3,
     drifting: 1,
-    size: 1.1,
     sway: 1.3,
     symbols: [0, 3, 0, 1, 0],
     scenery: { ...NOWHERE, rings: 0.8, echoes: 1, snowing: 0.8, net: 0.7, city: 0.5 },
@@ -482,7 +473,6 @@ export const others: Record<'wolf' | 'serpent' | 'robot' | 'human', Look> = {
     solid: 0.95,
     circling: 0,
     drifting: 0.35,
-    size: 1.2,
     sway: 0.15,
     symbols: [1, 0, 0, 0, 0],
     scenery: { ...NOWHERE, moon: 0.9, aurora: 0.85, pines: 1, snow: 0.6, breath: 1, chain: 1 },
@@ -506,7 +496,6 @@ export const others: Record<'wolf' | 'serpent' | 'robot' | 'human', Look> = {
     solid: 0.96,
     circling: 0,
     drifting: 0.4,
-    size: 1.2,
     sway: 0.55,
     symbols: [1, 0, 0, 0, 0],
     scenery: { ...NOWHERE, coil: 0.95, sea: 1, rain: 0.9 },
@@ -531,7 +520,6 @@ export const others: Record<'wolf' | 'serpent' | 'robot' | 'human', Look> = {
     streams: 0.12,
     circling: 0.4,
     drifting: 0.7,
-    size: 0.9,
     sway: 0.1,
     symbols: [0, 0, 5, 2, 0],
     scenery: { ...NOWHERE, gears: 0.9, circuits: 1 },
@@ -555,7 +543,6 @@ export const others: Record<'wolf' | 'serpent' | 'robot' | 'human', Look> = {
     solid: 0.97,
     circling: 0.5,
     drifting: 1,
-    size: 1.1,
     sway: 0.2,
     symbols: [0, 0, 0, 0, 1],
     scenery: { ...NOWHERE, print: 1, leaves: 1 },

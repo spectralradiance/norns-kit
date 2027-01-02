@@ -11,6 +11,7 @@ import {
 } from '@huggingface/transformers'
 import { opfsModelCache } from '@norn-apps/speech-kokoro'
 
+import { level, Raised } from './level.ts'
 import { FRAME, RATE, TurnDetector, type TurnTuning } from './turnDetector.ts'
 import type { Device, FromWorker, Heard, Source, ToWorker } from './protocol.ts'
 
@@ -50,11 +51,20 @@ let models: Models | null = null
 let language = 'en'
 let tuning: TurnTuning = { startAt: 0.5, startMs: 250, endMs: 1000 }
 
+/**
+ * Samples of the frame before that Silero has to be given along with each. Without them it still answers,
+ * but takes a third of soft speech for silence.
+ */
+const BEFORE = 64
+
 /** What's being heard from one source, apart from any other. */
 interface Listening {
   detector: TurnDetector
   /** Silero's memory of the sound so far. */
   memory: Tensor
+  /** The end of the frame before. */
+  before: Float32Array
+  raised: Raised
   /** What was said up to the last pause, written down before it was clear that the turn was over. */
   draft: string
 }
@@ -63,7 +73,13 @@ const sources = new Map<Source, Listening>()
 function listeningTo(source: Source): Listening {
   const known = sources.get(source)
   if (known) return known
-  const made = { detector: new TurnDetector(tuning), memory: emptyMemory(), draft: '' }
+  const made = {
+    detector: new TurnDetector(tuning),
+    memory: emptyMemory(),
+    before: new Float32Array(BEFORE),
+    raised: new Raised(),
+    draft: '',
+  }
   sources.set(source, made)
   return made
 }
@@ -112,7 +128,7 @@ async function load(message: Extract<ToWorker, { type: 'load' }>) {
 
 async function write({ whisper }: Models, samples: Float32Array): Promise<string> {
   const long = samples.length > WINDOW_SECONDS * RATE
-  const result = await whisper(samples, {
+  const result = await whisper(level(samples), {
     language,
     task: 'transcribe',
     ...(long ? { chunk_length_s: WINDOW_SECONDS, stride_length_s: 5 } : {}),
@@ -127,8 +143,13 @@ async function hear(loaded: Models, samples: Float32Array, source: Source) {
   const to = listeningTo(source)
   for (let at = 0; at + FRAME <= samples.length; at += FRAME) {
     const frame = samples.slice(at, at + FRAME)
+    const heard = new Float32Array(BEFORE + FRAME)
+    heard.set(to.before)
+    const louder = to.raised.next(frame)
+    heard.set(tuning.soft ? louder : frame, BEFORE)
+    to.before = heard.slice(-BEFORE)
     const { output, stateN } = (await loaded.vad({
-      input: new Tensor('float32', frame, [1, FRAME]),
+      input: new Tensor('float32', heard, [1, heard.length]),
       sr: new Tensor('int64', [BigInt(RATE)], []),
       state: to.memory,
     })) as Record<string, Tensor>

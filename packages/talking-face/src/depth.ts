@@ -1,5 +1,5 @@
-// What floats around a face made of light: faint, large symbols far behind it, and small bright ones
-// in front, some going round its head from one to the other.
+// What floats around a face made of light: faint symbols far behind it, and bright ones in front,
+// hardly larger than what it's made of itself, so that they belong together; some going round its head from one to the other.
 
 import { chance } from './glitch.ts'
 import type { Look } from './looks.ts'
@@ -16,6 +16,8 @@ export interface Floating {
   opacity: number
   /** Which of the colours it has. */
   tint: number
+  /** A rune, which is always of metal. See `METALS`. */
+  rune: boolean
 }
 
 /** Runes, kana, signs of circuits and sums, plain shapes, and letters. */
@@ -28,8 +30,8 @@ export const SYMBOLS = [
 ]
 export const TINTS = 5
 /** Sizes are kept to these, since a font takes a while to change. */
-export const SIZES = [0.7, 1, 1.4, 2.2, 3.4]
-const MANY = 72
+export const SIZES = [1, 1.2, 1.4]
+const MANY = 150
 
 const soft = (n: number) => {
   const t = Math.min(1, Math.max(0, n))
@@ -48,7 +50,7 @@ export function floating(time: number, aspect: number, yaw: number, look: Look):
     let which = 0
     while (which < SYMBOLS.length - 1 && at > look.symbols[which]) at -= look.symbols[which++]
     const kind = SYMBOLS[which]
-    return kind[Math.floor(chance(i, turn, 5) * kind.length)]
+    return { symbol: kind[Math.floor(chance(i, turn, 5) * kind.length)], rune: which === 0 }
   }
   for (let i = 0; i < MANY; i++) {
     const of = (what: number) => chance(i, what, 23)
@@ -86,10 +88,10 @@ export function floating(time: number, aspect: number, yaw: number, look: Look):
     // Fainter at the picture's edges, and over the face, which they mustn't hide.
     const edge = soft((aspect - Math.abs(x)) * 4) * soft((1 - Math.abs(y)) * 5)
     const over = z > 0 ? 0.25 + 0.75 * soft(Math.hypot(x, y) * 1.6 - 0.5) : 1
-    const near = z > 0 ? 0.45 + 0.4 * of(6) : 0.14 + 0.2 * of(6)
-    const step = z > 0 ? Math.floor(of(7) * 2.99) : 2 + Math.floor(of(7) * 2.99)
+    const near = z > 0 ? 0.45 + 0.4 * of(6) : 0.2 + 0.26 * of(6)
+    const step = of(7) < 0.7 ? 0 : of(7) < 0.92 ? 1 : 2
     all.push({
-      symbol: symbol(i, Math.floor(time / 2.6 + of(8))),
+      ...symbol(i, Math.floor(time / 2.6 + of(8))),
       x,
       y,
       z,

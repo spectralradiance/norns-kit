@@ -101,6 +101,7 @@ export async function askOllama(question: Question): Promise<Reply> {
           // Better an error than a conversation without its beginning.
           truncate: false,
           options: {
+            ...choice.sampling,
             num_ctx:
               choice.contextSize ??
               Math.min(

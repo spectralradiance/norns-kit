@@ -797,18 +797,22 @@ const sea: Draws = (behind, front, { time, yaw, said }, much) => {
         ) +
           0.5 * sin(x * 9.5 - time * 0.8 + n)) *
         (1 + 0.6 * said(0.2))
+    // Worked out once for each column, and only where this wave is.
+    const aside = yaw * (0.1 + min(n, 5) * 0.16)
+    const tops = behind.xs.map((x) => top(x + aside))
+    const [lowest, highest] = [tops.reduce((a, t) => min(a, t)), tops.reduce((a, t) => max(a, t))]
     field(
       n === 3 ? front : behind,
       ' .-~~≈=#',
-      (x, y) => {
-        const from = top(x + yaw * (0.1 + min(n, 5) * 0.16)) - y
+      (x, y, column) => {
+        const from = tops[column] - y
         if (from < 0 || from > 0.3) return 0
         tinted = from < 0.035 ? 0 : 2
         if (from < 0.035) return much * (n > 3 ? 0.5 : 0.45 + n * 0.14)
         const lines = 0.5 + 0.5 * sin(from * 80 + x * 5 + time)
         return much * (0.14 + 0.07 * min(n, 3) + 0.3 * lines * (1 - from / 0.3))
       },
-      [-99, 99, -99, -0.3],
+      [-99, 99, lowest - 0.3, min(highest, -0.3)],
     )
   }
 }

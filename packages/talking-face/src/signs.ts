@@ -137,6 +137,13 @@ export const ITS: Record<string, readonly Sign[]> = {
   human: ['spiral', 'hand', 'hearth', 'branch'],
 }
 
+/** Runes and signs are white, silver or gold, whoever is there: hue, saturation, lightness. */
+export const METALS = [
+  [210, 12, 97],
+  [214, 11, 76],
+  [45, 88, 62],
+] as const
+
 export interface Shown {
   strokes: readonly Stroke[]
   /** In a head's own measure, as in `world.ts`. */
@@ -147,6 +154,7 @@ export interface Shown {
   lasts: number
   /** On its skin, where it turns with the head. */
   on: boolean
+  /** Which of the metals. */
   tint: number
 }
 

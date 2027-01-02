@@ -20,6 +20,11 @@ export interface TurnTuning {
    * words are wanted as it goes, and someone may talk for minutes.
    */
   longMs?: number
+  /**
+   * Very soft speech counts too. Not for while the app itself is speaking, as what's left of its own
+   * voice in the microphone is soft as well.
+   */
+  soft?: boolean
 }
 
 /** Below this a frame is quiet. Lower than `startAt`, so a soft word doesn't end the turn. */

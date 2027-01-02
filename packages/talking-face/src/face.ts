@@ -15,7 +15,7 @@ import { look, picture, type Picture } from './light.ts'
 import { CLOSED, type Mouth, toward } from './mouth.ts'
 import { blocks, enlarge, rgbOf, specks, SQUARES, squares } from './pixels.ts'
 import type { createEarly } from './early.ts'
-import { createSigns, how, inked, type Shown } from './signs.ts'
+import { createSigns, how, inked, METALS, type Shown } from './signs.ts'
 import type { Solids } from './solid.ts'
 import { layer, type Layer, SPAN, linesOf, REMEMBERS, STEPS, surroundings } from './world.ts'
 
@@ -67,10 +67,12 @@ const LINES = 76
 /** As many as the first heads were made for. */
 const FIRST_LINES = 64
 const GHOSTS = [rgbOf([338, 85, 62]), rgbOf([197, 90, 60])]
-/** Seconds between two pictures of what's around it, which moves slowly. */
+/** Seconds between two pictures of what's around it, which moves slowly, and when there's much of it. */
 const SLOWLY = 1 / 13
-/** About how many characters it's made of at most, which are larger when it fills a large place. */
-const MANY = 17_000
+const MORE_SLOWLY = 1 / 8
+const MUCH = 20_000
+/** About how many characters there are at most. Everything gets larger together in a larger place. */
+const MANY = 46_000
 /** Seconds for which an eye is looked into. */
 const NEARS = 7
 const SHEER = [0.3, 0.5, 0.78, 1]
@@ -241,9 +243,17 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h]
     const pixels = !!now.pixels
     const tall = pixels ? 1 : TALL
+    const scene = now.scene ?? undefined
+    const [face, place] = [scene && canvas.getBoundingClientRect(), scene?.getBoundingClientRect()]
+    const filled = face && place && place.width && place.height ? place : undefined
+    // What's around it is made of the same characters, so there may have to be fewer.
+    const least = filled ? Math.sqrt((filled.width * filled.height * tall) / MANY) : 0
     const rows = Math.max(
       12,
-      now.lines ?? (pixels ? SQUARES : isFlat() || isEarly() ? FIRST_LINES : LINES),
+      Math.min(
+        Math.floor(high / Math.max(1, least)),
+        now.lines ?? (pixels ? SQUARES : isFlat() || isEarly() ? FIRST_LINES : LINES),
+      ),
     )
     const cellH = high / rows
     const size = measured(context, cellH / tall)
@@ -279,6 +289,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       body.addColorStop(i / (its.colors.length - 1), of(`--face-glow-${i + 1}`, color))
     })
     const tints = its.tints.map((tint) => colorOf(tint, lightInk))
+    const metals = METALS.map((metal) => colorOf(metal, lightInk))
     const when = still.matches ? 0 : time
     const [ghost1, ghost2] = [of('--face-ghost-1', '#ff4d8d'), of('--face-ghost-2', '#35c9ff')]
     const known = now.kind === 'angel' && now.look ? own[now.look] : undefined
@@ -298,20 +309,21 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
         ghosts: glitch ? [GHOSTS[0], GHOSTS[1]] : [],
       })
       on.putImageData(new ImageData(seen, columns, rows), 0, 0)
-      on.fillStyle = tints[1]
       for (const { row, column, strength } of made.strays) {
+        on.fillStyle = metals[(row + column) % 3]
         on.globalAlpha = strength
         on.fillRect(column, row, 1, 1)
       }
       on.globalAlpha = 1
       enlarge(context, small, columns * cellW, rows * cellH)
     } else {
-      paint(context, made, { cellW, cellH, glitch, time, ink: body, solid: its.solid }, [
-        colorOf(its.light, lightInk),
-        tints[0],
-        ghost1,
-        ghost2,
-      ])
+      paint(
+        context,
+        made,
+        { cellW, cellH, glitch, time, ink: body, solid: its.solid },
+        [colorOf(its.light, lightInk), tints[0], ghost1, ghost2],
+        metals,
+      )
       const cells = { cellW, cellH, lightInk }
       if (its.dead > 0.05 && !now.flat && !isEarly())
         tinge(context, view, made.slip, cells, SKIN, COLD, 0.6 * Math.min(1, its.dead))
@@ -339,19 +351,18 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
 
     // Where it is. Drawn last, but behind all that's there already.
     const aside = (wide - columns * cellW) / 2
-    const scene = now.scene ?? undefined
-    const [face, place] = [scene && canvas.getBoundingClientRect(), scene?.getBoundingClientRect()]
     // In the face's own canvas: where it begins, how large it is, and how large a character.
     let at = { left: aside, top: 0, cellW, cellH, columns, rows }
-    if (face && place && place.width && place.height) {
-      const tallest = Math.max(cellH, Math.sqrt((place.width * place.height * tall) / MANY))
+    if (face && filled) {
+      // On the same grid, which begins outside of the place.
+      const [left, top] = [filled.left - face.left, filled.top - face.top]
+      const [before, above] = [Math.ceil((aside - left) / cellW), Math.ceil(-top / cellH)]
       at = {
-        left: place.left - face.left,
-        top: place.top - face.top,
-        cellW: tallest / tall,
-        cellH: tallest,
-        columns: Math.ceil((place.width / tallest) * tall),
-        rows: Math.ceil(place.height / tallest),
+        ...at,
+        left: aside - before * cellW,
+        top: -above * cellH,
+        columns: Math.ceil((left + filled.width - aside) / cellW) + before,
+        rows: Math.ceil((top + filled.height) / cellH) + above,
       }
     }
     const same =
@@ -378,7 +389,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       // Of another size now.
       lately = lately.map(({ at: when, open }) => ({ at: when, open, part: new Uint8Array() }))
     }
-    const fresh = Math.abs(time - around.at) > SLOWLY
+    const fresh = Math.abs(time - around.at) > (at.columns * at.rows > MUCH ? MORE_SLOWLY : SLOWLY)
     if (fresh) {
       const ago = (seconds: number) => lately.find((one) => one.at <= time - seconds)
       lately = lately.filter((one) => one.at > time - REMEMBERS)
@@ -446,7 +457,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       cellH,
       yaw: pose.yaw,
       near,
-      tints,
+      metals,
       lightInk,
       pixels,
     })
@@ -454,13 +465,15 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     const [sw, sh] = [Math.round(place.width * scale), Math.round(place.height * scale)]
     if (scene.width !== sw || scene.height !== sh) [scene.width, scene.height] = [sw, sh]
     const far = scene.getContext('2d')!
+    far.save()
     far.setTransform(scale, 0, 0, scale, 0, 0)
     far.clearRect(0, 0, place.width, place.height)
+    const [left, top] = [at.left - place.left + face.left, at.top - place.top + face.top]
+    far.translate(left, top)
     write(far, behind)
     // What's in front of the face is there already.
-    far.save()
     far.beginPath()
-    far.rect(0, 0, place.width, place.height)
+    far.rect(-left, -top, place.width, place.height)
     far.rect(-at.left, -at.top, wide, high)
     far.clip('evenodd')
     write(far, front)
@@ -532,7 +545,7 @@ function drawSigns(
     cellH,
     yaw,
     near,
-    tints,
+    metals,
     lightInk,
     pixels,
   }: {
@@ -543,7 +556,7 @@ function drawSigns(
     cellH: number
     yaw: number
     near: number
-    tints: string[]
+    metals: string[]
     lightInk: boolean
     pixels: boolean
   },
@@ -557,13 +570,16 @@ function drawSigns(
   for (const sign of signs) {
     const { strength, drawn } = how(sign, time)
     const turned = sign.on ? Math.sin(yaw) * 0.62 : Math.sin(yaw) * 0.1
+    const size = sign.size * unit
+    const room = wide / 2 - size * 1.35
     const [x, y] = [
-      wide / 2 + (sign.x * (sign.on ? Math.cos(yaw) : 1) + turned) * unit,
+      wide / 2 +
+        // Whole, in a narrow picture too.
+        Math.max(-room, Math.min(room, (sign.x * (sign.on ? Math.cos(yaw) : 1) + turned) * unit)),
       high / 2 - sign.y * unit,
     ]
-    const size = sign.size * unit
     const thick = Math.max(0.09, (cellH * 0.34) / size)
-    context.fillStyle = vivid(tints[sign.tint], lightInk)
+    context.fillStyle = metals[sign.tint]
     context.shadowColor = context.fillStyle
     const marks: [x: number, y: number, ink: number][] = []
     const aside = (wide % cellW) / 2
@@ -602,10 +618,6 @@ function drawSigns(
   }
   context.restore()
 }
-
-/** The same hue, as bright as it gets. */
-const vivid = (color: string, lightInk: boolean) =>
-  color.replace(/hsl\(\s*([\d.-]+)[^)]*\)/, (_, hue) => `hsl(${hue} 100% ${lightInk ? 72 : 40}%)`)
 
 const wipe = (canvas: HTMLCanvasElement) =>
   canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height)
@@ -717,8 +729,9 @@ function surround(
 ) {
   const all = floating(time, wide / high, yaw, its)
   const tints = [...its.tints, its.light, its.colors[1]].map((c) => colorOf(c, lightInk))
+  const metals = METALS.map((metal) => colorOf(metal, lightInk))
   if (cell) {
-    const grid = { wide, high, cell, aside: (wide % cell) / 2, tints }
+    const grid = { wide, high, cell, aside: (wide % cell) / 2, tints, metals }
     context.save()
     context.globalCompositeOperation = 'destination-over'
     specks(
@@ -739,11 +752,11 @@ function surround(
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     for (const step of SIZES) {
-      context.font = `${size * step * its.size}px ${FONT}`
-      for (const { symbol, x, y, size: sized, opacity, tint } of which) {
+      context.font = `${size * step}px ${FONT}`
+      for (const { symbol, x, y, size: sized, opacity, tint, rune } of which) {
         if (sized !== step || opacity < 0.02) continue
         context.globalAlpha = opacity
-        context.fillStyle = tints[tint]
+        context.fillStyle = rune ? metals[tint % 3] : tints[tint]
         context.fillText(symbol, wide / 2 + (x * high) / 2, ((y + 1) * high) / 2)
       }
     }
@@ -850,6 +863,7 @@ function paint(
   { ink, accent, marks, slip, strays }: Frame,
   { cellW, cellH, glitch, time, ink: color, solid }: Measures,
   [light, marked, ghost1, ghost2]: string[],
+  metals: readonly string[],
 ) {
   const line = (text: string, row: number, by = 0) => {
     if (text.trim()) context.fillText(text, (slip[row] + by) * cellW, (row + 0.5) * cellH)
@@ -884,6 +898,8 @@ function paint(
   context.textAlign = 'center'
   for (const { row, column, rune, strength } of strays) {
     context.globalAlpha = strength
+    // By column, so that what runs down stays as it is.
+    context.fillStyle = metals[column % 3]
     context.fillText(rune, (column + 0.5 + slip[row]) * cellW, (row + 0.5) * cellH)
   }
   context.textAlign = 'start'

@@ -33,6 +33,8 @@ export interface ModelChoice {
    * when something long follows it.
    */
   contextAtLeast?: number
+  /** For Ollama: how it chooses its words, as `repeat_penalty`, where its own way isn't wanted. */
+  sampling?: Record<string, number>
   /** For Claude: `false` keeps Anthropic from passing what a model declines to another Claude model. */
   fallbacks?: boolean
 }
