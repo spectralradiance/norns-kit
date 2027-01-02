@@ -1,15 +1,21 @@
+import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { APPS, INSTALLED, SOURCES, UPDATER } from './apps.ts'
-import { install, isInstalled, type State } from './install.ts'
+import { prepare, putIn, type State } from './install.ts'
+import { alone } from './lock.ts'
 import { makeProgram } from './program.ts'
+import { isInstalled } from './swap.ts'
 
 /**
  * `node installer/cli.ts` updates every installed app. With names (urdr, verdandi…) it installs or
  * updates those, and with --folder it makes them from their folders as they stand, with work that
- * isn't committed. --updater installs the window that does this with a click.
+ * isn't committed. --prepare builds them but leaves putting them in to the updater, which waits for
+ * them to be closed. --updater installs the updater.
  *
- * It says how it's going in lines of JSON, for that window.
+ * It says how it's going in lines of JSON, for the updater.
  */
 const args = process.argv.slice(2)
 const named = args.filter((a) => !a.startsWith('--'))
@@ -18,7 +24,10 @@ if (unknown.length > 0) throw new Error(`There’s no app called ${unknown.join(
 
 if (args.includes('--updater')) {
   const folder = join(INSTALLED, UPDATER)
-  await rm(folder, { recursive: true, force: true })
+  const program = join(folder, `${UPDATER}.exe`)
+  // It may be running in the background.
+  if (existsSync(program)) await promisify(execFile)(program, ['--quit'])
+  await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
   await makeProgram({
     electron: join(SOURCES, 'urdr-reader', 'node_modules', 'electron', 'dist'),
     folder,
@@ -46,22 +55,18 @@ if (args.includes('--updater')) {
 const chosen = APPS.filter((a) => (named.length > 0 ? named.includes(a.id) : isInstalled(a)))
 const updaterOnly = args.includes('--updater') && named.length === 0
 /** One builds at a time, but one that waits to be closed holds up none of the others. */
-let builder = Promise.resolve()
-await Promise.all(
-  (updaterOnly ? [] : chosen).map((app) => {
-    const before = builder
-    let free = () => {}
-    builder = new Promise((done) => (free = done))
-    const tell = (state: State, message: string) => {
-      if (state === 'waiting') free()
-      console.log(JSON.stringify({ id: app.id, state, message }))
-    }
-    return before
-      .then(() => install(app, tell, args.includes('--folder')))
-      .catch((e: unknown) => {
-        process.exitCode = 1
-        tell('failed', e instanceof Error ? e.message : String(e))
-      })
-      .finally(free)
-  }),
-)
+const waiting: Promise<void>[] = []
+for (const app of updaterOnly ? [] : chosen) {
+  const tell = (state: State, message: string) =>
+    console.log(JSON.stringify({ id: app.id, state, message }))
+  const failed = (e: unknown) => {
+    process.exitCode = 1
+    tell('failed', e instanceof Error ? e.message : String(e))
+  }
+  const had = isInstalled(app)
+  const ready = await alone(() => prepare(app, tell, args.includes('--folder'))).catch(failed)
+  if (!ready) continue
+  if (args.includes('--prepare')) tell('ready', 'Ready')
+  else waiting.push(putIn(app, tell, had).catch(failed))
+}
+await Promise.all(waiting)

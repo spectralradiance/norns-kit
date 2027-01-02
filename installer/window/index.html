@@ -80,11 +80,26 @@
       button:disabled {
         opacity: 0.5;
       }
+      button {
+        white-space: nowrap;
+      }
+      #how {
+        flex: 1;
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      #how[hidden] {
+        display: none;
+      }
       footer {
         margin-top: 0.75rem;
         padding-top: 0.9rem;
         border-top: 1px solid var(--line);
-        text-align: right;
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 1.5rem;
       }
     </style>
   </head>
@@ -92,7 +107,13 @@
     <h1>Update Norn apps</h1>
     <p id="summary" role="status">Looking for newer versions…</p>
     <ul id="apps"></ul>
-    <footer><button id="again" disabled>Look again</button></footer>
+    <footer>
+      <p id="how" hidden>
+        This runs in the background. Finished updates are built by themselves, and go in when you
+        close an app.
+      </p>
+      <button id="again" disabled>Look again</button>
+    </footer>
     <script type="module" src="page.js"></script>
   </body>
 </html>

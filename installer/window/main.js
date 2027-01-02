@@ -1,19 +1,33 @@
-import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  Notification,
+  shell,
+} from 'electron'
 import { APPS, INSTALLED, UPDATER } from '../apps.ts'
+import { Updates } from './updates.js'
 
 /**
- * The window that updates the Norn apps. It runs installer/cli.ts with Node, and shows what that
- * says. With --shortcuts it only puts what's installed in the Start menu.
+ * Updates the Norn apps. With --background, as it's begun when you sign in, it has no window until
+ * it's opened again: it builds what's newly committed and puts it in when its app is closed.
+ * --quit ends that. With --shortcuts it only puts what's installed in the Start menu, and itself
+ * among what Windows starts.
  *
  * Electron is ready only once this file has run to its end, so nothing here waits for it on the way.
  */
 app.setName(UPDATER)
 app.setPath('userData', join(INSTALLED, '.window'))
+// Its shortcut says the same, without which Windows shows no notifications.
+app.setAppUserModelId(process.execPath)
+app.disableHardwareAcceleration()
 
+const background = process.argv.includes('--background')
 const programOf = (name) => join(INSTALLED, name, `${name}.exe`)
 const installed = () => APPS.filter((a) => existsSync(programOf(a.name)))
 
@@ -21,47 +35,47 @@ function addShortcuts() {
   const menu =
     process.env.NORN_SHORTCUTS ??
     join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
-  const all = [...installed(), { name: UPDATER, about: 'Builds and puts in the newest versions' }]
-  for (const { name, about, namedByPath } of all) {
+  const updater = { name: UPDATER, about: 'Builds and puts in the newest versions' }
+  const all = [
+    ...installed(),
+    { ...updater, namedByPath: true },
+    { ...updater, folder: 'Startup', args: '--background' },
+  ]
+  for (const { name, about, namedByPath, folder = '', args } of all) {
     const target = programOf(name)
     if (!existsSync(target)) continue
-    const made = shell.writeShortcutLink(join(menu, `${name}.lnk`), {
+    const made = shell.writeShortcutLink(join(menu, folder, `${name}.lnk`), {
       target,
+      args,
       cwd: join(INSTALLED, name),
       description: about,
       ...(namedByPath && { appUserModelId: target }),
     })
-    console.log(`${made ? 'Added' : 'Could not add'} ${name}`)
+    console.log(`${made ? 'Added' : 'Could not add'} ${join(folder, name)}`)
     if (!made) process.exitCode = 1
   }
 }
 
 let window
-let child
+const named = (id) => APPS.find((a) => a.id === id)
 
-/** Resolves to what went wrong, if it was something other than an app's own trouble. */
-function update() {
-  return new Promise((done) => {
-    child = spawn('node', [join(import.meta.dirname, '..', 'cli.ts')], { windowsHide: true })
-    let trouble = ''
-    let said = false
-    createInterface({ input: child.stdout }).on('line', (line) => {
-      try {
-        window?.webContents.send('news', JSON.parse(line))
-        said = true
-      } catch {
-        console.log(line)
-      }
-    })
-    child.stderr.on('data', (text) => (trouble += text))
-    child.on('error', (e) =>
-      done(e.code === 'ENOENT' ? 'Node.js is needed to update, and isn’t installed.' : e.message),
-    )
-    child.on('close', (code) => {
-      child = undefined
-      done(code !== 0 && !said ? `The update couldn’t start. ${trouble.slice(0, 400)}` : null)
-    })
+/** Says once that an app has a new version, until that's in. */
+const told = new Map()
+function notify({ id, state }) {
+  if (state === 'done') {
+    told.get(id)?.close()
+    told.delete(id)
+  }
+  if (state !== 'waiting' || told.has(id) || window?.isFocused()) return
+  const note = new Notification({
+    title: `A new version of ${named(id).name} is ready`,
+    body: 'Close it and open it again when it suits you.',
+    icon: join(INSTALLED, named(id).name, 'icon.ico'),
+    silent: true,
   })
+  told.set(id, note)
+  note.on('click', open)
+  note.show()
 }
 
 if (process.argv.includes('--shortcuts')) {
@@ -69,44 +83,50 @@ if (process.argv.includes('--shortcuts')) {
     addShortcuts()
     app.exit(process.exitCode)
   })
-} else if (app.requestSingleInstanceLock()) {
-  app.on('second-instance', () => {
-    if (window?.isMinimized()) window.restore()
-    window?.focus()
+} else if (app.requestSingleInstanceLock() && !process.argv.includes('--quit')) {
+  const updates = new Updates((news) => {
+    window?.webContents.send('news', news)
+    notify(news)
   })
-  app.on('window-all-closed', () => app.quit())
-  // What was being built is left, and begun again next time.
-  app.on(
-    'will-quit',
-    () =>
-      child?.pid &&
-      spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }),
-  )
+  app.on('second-instance', (_, argv) => {
+    if (argv.includes('--quit')) app.quit()
+    else if (!argv.includes('--background')) open()
+  })
+  app.on('window-all-closed', () => background || app.quit())
+  app.on('will-quit', () => updates.stop())
 
-  ipcMain.handle('apps', () =>
-    installed().map(({ id, name, about }) => ({
+  ipcMain.handle('apps', () => ({
+    background,
+    apps: installed().map(({ id, name, about }) => ({
       id,
       name,
       about,
+      news: updates.news.get(id),
       icon: nativeImage
         .createFromPath(join(INSTALLED, name, 'icon.ico'))
         .resize({ width: 80, height: 80, quality: 'best' })
         .toDataURL(),
     })),
-  )
-  ipcMain.handle('update', () => (child ? null : update()))
-  const named = (id) => APPS.find((a) => a.id === id)
+  }))
+  ipcMain.handle('update', () => updates.check())
   ipcMain.handle('open', (_, id) => named(id) && shell.openPath(programOf(named(id).name)))
   ipcMain.handle(
     'details',
     (_, id) => named(id) && shell.openPath(join(INSTALLED, '.logs', `${id}.log`)),
   )
 
-  void app.whenReady().then(open)
+  void app.whenReady().then(() => {
+    Menu.setApplicationMenu(null)
+    if (background) updates.watch()
+    else open()
+  })
 } else app.quit()
 
 function open() {
-  Menu.setApplicationMenu(null)
+  if (window) {
+    if (window.isMinimized()) window.restore()
+    return window.focus()
+  }
   window = new BrowserWindow({
     width: 560,
     height: 520,

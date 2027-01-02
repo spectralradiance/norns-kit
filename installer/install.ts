@@ -1,51 +1,22 @@
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
-import {
-  cp,
-  lstat,
-  mkdir,
-  readFile,
-  rename,
-  rm,
-  symlink,
-  unlink,
-  writeFile,
-} from 'node:fs/promises'
+import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { promisify } from 'node:util'
 import { INSTALLED, SOURCES, type App } from './apps.ts'
+import { git, linkPackages, removeCopy, unpack } from './folders.ts'
 import { makeProgram } from './program.ts'
+import { buildShared, sharedBy, type Shared } from './shared.ts'
+import { folderOf, isInstalled, madeFrom, pause, readyOf, swapIn, type Made } from './swap.ts'
 
-const run = promisify(execFile)
-
-/** What an installed app was made from. */
-interface Made {
-  /** The last commit there was; null before the first. */
-  commit: string | null
-  /** It was made from the folder as it stood, with work that wasn't committed. */
-  fromFolder: boolean
-  at: string
-}
-
-export type State = 'checking' | 'building' | 'waiting' | 'done' | 'current' | 'failed'
+/** 'ready' is built, and goes in when it can; 'waiting' is ready too, but the app is open. */
+export type State = 'checking' | 'building' | 'ready' | 'waiting' | 'done' | 'current' | 'failed'
 export type Tell = (state: State, message: string) => void
 
-const folderOf = (app: App) => join(INSTALLED, app.name)
-const readyOf = (app: App) => join(INSTALLED, '.ready', app.name)
-const oldOf = (app: App) => join(INSTALLED, '.previous', app.name)
 export const logOf = (app: App) => join(INSTALLED, '.logs', `${app.id}.log`)
-
-async function git(app: App, ...args: string[]): Promise<string> {
-  const { stdout } = await run('git', ['-C', join(SOURCES, app.repo), ...args], {
-    maxBuffer: 2 ** 26,
-    windowsHide: true,
-  })
-  return stdout.trim()
-}
 
 /** The newest finished version: what's committed on main, pushed or not. */
 const newest = (app: App): Promise<string | null> =>
-  git(app, 'rev-parse', '--verify', '--quiet', 'refs/heads/main').then(
+  git(app.repo, 'rev-parse', '--verify', '--quiet', 'refs/heads/main').then(
     (commit) => commit,
     // Git says nothing when there's no such branch, and why when it's something else.
     (e: { stderr?: string }) => {
@@ -54,80 +25,82 @@ const newest = (app: App): Promise<string | null> =>
     },
   )
 
-async function madeFrom(folder: string): Promise<Made | null> {
-  try {
-    return JSON.parse(await readFile(join(folder, 'resources', 'app', 'made.json'), 'utf8')) as Made
-  } catch {
-    return null
-  }
-}
-
-export const isInstalled = (app: App) => existsSync(join(folderOf(app), `${app.name}.exe`))
-
 /**
- * Brings an installed app up to the newest finished version, or installs it. With `fromFolder`,
- * it's made from the app's folder as it stands. An app that's open is changed once it's closed.
+ * Builds the newest finished version of an app, unless that's what is installed. With `fromFolder`,
+ * it's made from the app's folder as it stands. Resolves to whether there's one to put in.
  */
-export async function install(app: App, tell: Tell, fromFolder = false): Promise<void> {
+export async function prepare(app: App, tell: Tell, fromFolder = false): Promise<boolean> {
   tell('checking', 'Looking for a newer version…')
   const commit = await newest(app)
+  const shared = await sharedBy(app)
+  const isNewest = (made: Made | null) =>
+    made !== null && made.commit === commit && (made.shared ?? '') === shared.version
   const now = isInstalled(app) ? await madeFrom(folderOf(app)) : null
-  if (!fromFolder) {
-    if (now && now.commit === commit) return tell('current', 'Up to date')
-    if (!commit) throw new Error('Nothing is committed on its main branch yet.')
-  }
   const ready = await madeFrom(readyOf(app))
-  if (fromFolder || !ready || ready.fromFolder || ready.commit !== commit) {
-    tell('building', now ? 'Building the new version…' : 'Building…')
-    await build(app, commit, fromFolder)
+  if (!fromFolder) {
+    if (isNewest(now)) {
+      // One that was built and then taken back.
+      if (ready) await rm(readyOf(app), { recursive: true, force: true, maxRetries: 5 })
+      tell('current', 'Up to date')
+      return false
+    }
+    if (!commit) throw new Error('Nothing is committed on its main branch yet.')
+    if (isNewest(ready) && !ready!.fromFolder) return true
   }
-  await swap(app, tell)
-  tell('done', now ? 'Updated' : 'Installed')
+  tell('building', now ? 'Building the new version…' : 'Building…')
+  await build(app, commit, shared, fromFolder)
+  return true
 }
 
-/** A link to a folder elsewhere, which goes without touching what it leads to. */
-async function unlinkFolder(path: string) {
-  const found = await lstat(path).catch(() => null)
-  if (found?.isSymbolicLink()) await unlink(path)
+/** Puts in what was prepared. An app that's open is changed once it's closed. */
+export async function putIn(app: App, tell: Tell, had: boolean): Promise<void> {
+  for (let tries = 0; !(await swapIn(app)); tries++) {
+    // A moment's grace, as a virus scanner can hold on to a folder too.
+    if (tries === 2) tell('waiting', `Ready. It goes in when you close ${app.name}.`)
+    await pause(1500)
+  }
+  tell('done', had ? 'Updated' : 'Installed')
+}
+
+/** Brings an installed app up to the newest finished version, or installs it. */
+export async function install(app: App, tell: Tell): Promise<void> {
+  const had = isInstalled(app)
+  if (await prepare(app, tell)) await putIn(app, tell, had)
 }
 
 /** Builds the app in a copy of its own, and leaves it in .ready. */
-async function build(app: App, commit: string | null, fromFolder: boolean) {
+async function build(app: App, commit: string | null, shared: Shared, fromFolder: boolean) {
   const source = join(SOURCES, app.repo)
   const copy = join(INSTALLED, '.building', app.id)
+  const kit = join(INSTALLED, '.building', `${app.id}-shared`)
   const work = join(copy, app.dir)
-  const links = ['node_modules', ...(app.uncommitted ?? [])]
-  const clear = async () => {
-    for (const link of links) await unlinkFolder(join(work, link))
-    await rm(copy, { recursive: true, force: true, maxRetries: 5 })
-  }
+  const clear = () => Promise.all([removeCopy(copy), removeCopy(kit)])
   await clear()
   await mkdir(copy, { recursive: true })
   await mkdir(dirname(logOf(app)), { recursive: true })
+  const log = createWriteStream(logOf(app))
+
+  const packages = join(source, app.dir, 'node_modules')
+  const needed = [packages, ...(app.uncommitted ?? []).map((path) => join(source, app.dir, path))]
+  for (const path of needed)
+    if (!existsSync(path)) throw new Error(`${path} is missing, and it can’t be built without it.`)
   if (fromFolder) {
-    const files = (await git(app, 'ls-files', '-co', '--exclude-standard', '-z')).split('\0')
+    const files = (await git(app.repo, 'ls-files', '-co', '--exclude-standard', '-z')).split('\0')
     for (const file of files)
       if (file && existsSync(join(source, file))) await cp(join(source, file), join(copy, file))
+    await symlink(packages, join(work, 'node_modules'), 'junction')
   } else {
-    const packed = join(copy, '.packed.tar')
-    await git(app, 'archive', '--format=tar', '-o', packed, commit!)
-    await run(
-      join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe'),
-      ['-xf', packed, '-C', copy],
-      { windowsHide: true },
-    )
-    await rm(packed)
+    await unpack(app.repo, commit!, copy)
+    const made = await buildShared(shared, kit, (args, cwd) => runNode(args, cwd, log))
+    await linkPackages(packages, join(work, 'node_modules'), made)
   }
-  for (const link of links) {
-    const from = join(source, app.dir, link)
-    if (!existsSync(from)) throw new Error(`${from} is missing, and it can’t be built without it.`)
-    await mkdir(dirname(join(work, link)), { recursive: true })
-    await symlink(from, join(work, link), 'junction')
+  for (const path of app.uncommitted ?? []) {
+    await mkdir(dirname(join(work, path)), { recursive: true })
+    await symlink(join(source, app.dir, path), join(work, path), 'junction')
   }
   for (const [name, text] of Object.entries(app.extra ?? {}))
     await writeFile(join(work, name), text)
 
-  const log = createWriteStream(logOf(app))
   for (const args of app.build) await runNode(args, work, log)
   log.end()
 
@@ -140,7 +113,7 @@ async function build(app: App, commit: string | null, fromFolder: boolean) {
     devDependencies?: unknown
   }
   await makeProgram({
-    electron: join(source, app.dir, 'node_modules', 'electron', 'dist'),
+    electron: join(packages, 'electron', 'dist'),
     folder: ready,
     name: app.name,
     version: about.version,
@@ -151,7 +124,7 @@ async function build(app: App, commit: string | null, fromFolder: boolean) {
   const { scripts: _, dependencies: __, devDependencies: ___, ...rest } = about
   await writeFile(join(inside, 'package.json'), JSON.stringify(rest, null, 2))
   // Last, as it's what says the rest is all there.
-  const made: Made = { commit, fromFolder, at: new Date().toISOString() }
+  const made: Made = { commit, shared: shared.version, fromFolder, at: new Date().toISOString() }
   await writeFile(join(inside, 'made.json'), JSON.stringify(made, null, 2))
   await clear()
 }
@@ -171,38 +144,4 @@ function runNode(args: string[], cwd: string, log: NodeJS.WritableStream): Promi
       code === 0 ? done() : fail(new Error('It didn’t build. The version you have still works.')),
     )
   })
-}
-
-/** Windows won't move a folder while a program in it is running. */
-const inUse = (e: unknown) =>
-  ['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
-
-/** Puts what's in .ready in place of what's installed, which is kept until the next time. */
-async function swap(app: App, tell: Tell) {
-  const [folder, ready, old] = [folderOf(app), readyOf(app), oldOf(app)]
-  await mkdir(dirname(old), { recursive: true })
-  for (let tries = 0; existsSync(folder); tries++) {
-    await rm(old, { recursive: true, force: true, maxRetries: 5 })
-    try {
-      await rename(folder, old)
-    } catch (e) {
-      if (!inUse(e)) throw e
-      // A moment's grace, as a virus scanner can hold on to a folder too.
-      if (tries === 2) tell('waiting', `Ready. It goes in when you close ${app.name}.`)
-      await pause(1500)
-    }
-  }
-  for (let tries = 0; ; tries++) {
-    try {
-      return await rename(ready, folder)
-    } catch (e) {
-      if (inUse(e) && tries < 10) {
-        await pause(1000)
-        continue
-      }
-      if (existsSync(old)) await rename(old, folder)
-      throw e
-    }
-  }
 }
