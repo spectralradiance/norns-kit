@@ -1,4 +1,4 @@
-import { inputOf, linesOf, problemOf, request, said, setupOf, whoRuns } from './shared.ts'
+import { again, inputOf, linesOf, problemOf, request, said, setupOf, whoRuns } from './shared.ts'
 import { type Message, type ModelChoice, ModelError, type Question, type Reply } from './types.ts'
 
 /**
@@ -65,23 +65,39 @@ export function toOpenAI(messages: readonly Message[], choice: ModelChoice) {
 }
 
 export async function askOpenAI(question: Question): Promise<Reply> {
-  const { choice, key, system, tools, messages, onText, signal } = question
+  const { choice, key, system, tools, messages, maxTokens, onText, signal } = question
   const who = whoRuns(choice)
-  const response = await request(who, `${addressOf(choice)}/chat/completions`, {
-    method: 'POST',
+  const asking = {
+    method: 'POST' as const,
     headers: headers(choice, key),
     signal,
     body: JSON.stringify({
       model: choice.model,
-      messages: [{ role: 'system', content: system }, ...toOpenAI(messages, choice)],
-      tools: tools.map((t) => ({
-        type: 'function',
-        function: { name: t.name, description: t.description, parameters: t.input },
-      })),
+      messages: [
+        ...(system ? [{ role: 'system', content: system }] : []),
+        ...toOpenAI(messages, choice),
+      ],
+      // An empty list is refused.
+      ...(tools.length
+        ? {
+            tools: tools.map((t) => ({
+              type: 'function',
+              function: { name: t.name, description: t.description, parameters: t.input },
+            })),
+          }
+        : {}),
+      // OpenAI's own newer models only know the first of these, and most other hosts the second.
+      ...(maxTokens
+        ? { [choice.provider === 'openai' ? 'max_completion_tokens' : 'max_tokens']: maxTokens }
+        : {}),
       stream: true,
       stream_options: { include_usage: true },
     }),
-  })
+  }
+  const response = await again(
+    () => request(who, `${addressOf(choice)}/chat/completions`, asking),
+    signal,
+  )
 
   let text = ''
   let reasoning = ''
@@ -123,6 +139,11 @@ export async function askOpenAI(question: Question): Promise<Reply> {
     const { index: _, ...call } = c
     return { ...call, type: 'function', id: c.id || `call_${crypto.randomUUID()}` }
   })
+  // One that can't be read is answered with an error. Some hosts would refuse to have it back.
+  const back = own.map((c) => {
+    const readable = typeof inputOf(c.function!.arguments!) !== 'string'
+    return readable ? c : { ...c, function: { ...c.function, arguments: '{}' } }
+  })
   return {
     message: {
       role: 'assistant',
@@ -139,7 +160,7 @@ export async function askOpenAI(question: Question): Promise<Reply> {
               model: choice.model,
               setup: setupOf(system, tools),
               // Some models that reason want that back too while they use tools.
-              content: { tool_calls: own, ...(reasoning ? { reasoning_content: reasoning } : {}) },
+              content: { tool_calls: back, ...(reasoning ? { reasoning_content: reasoning } : {}) },
             },
           }
         : {}),

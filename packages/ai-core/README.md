@@ -65,4 +65,6 @@ Claude model.
 `runTool` checks an input and runs a tool. `canUndo` says whether everything an entry changed is still
 as it left it.
 
-Still to come: the choice of a model for each task that Verdandi has.
+For a single task, `askInOrder` asks the first model that can answer, in the order the user has put
+them in. It goes on to the next when one has no key, is busy, can't be reached or declines, but not
+once it has begun to speak, and it tells the app each time. `askModel` asks just one.

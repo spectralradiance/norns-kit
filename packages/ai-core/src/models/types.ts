@@ -24,7 +24,16 @@ export interface ModelChoice {
   /** How much thought it gives, of the levels it has. */
   effort?: string
   efforts?: string[]
+  /** For Ollama: whether a model that can think first does. It's slower, so it's off unless chosen. */
+  think?: boolean
+  /** For Ollama: how many tokens it holds. Unset, that's made to fit what's asked. */
+  contextSize?: number
+  /** For Claude: `false` keeps Anthropic from passing what a model declines to another Claude model. */
+  fallbacks?: boolean
 }
+
+/** What a model is told of a tool. */
+export type ToolSpec = Pick<Tool, 'name' | 'description' | 'input'>
 
 export interface ToolCall {
   id: string
@@ -85,8 +94,12 @@ export interface Question {
   choice: ModelChoice
   key?: string
   system: string
-  tools: readonly Tool[]
+  tools: readonly ToolSpec[]
   messages: readonly Message[]
+  /** The longest the answer may be, in tokens. Unset, there's ample room. */
+  maxTokens?: number
+  /** Nothing will follow on from it, so it isn't kept ready to go on from, which costs more. */
+  once?: boolean
   onText: (text: string) => void
   signal?: AbortSignal
 }

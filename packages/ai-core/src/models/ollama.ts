@@ -13,19 +13,23 @@ const LEAST = 8192
 const ROOM = 4096
 /** Fewer than in plain English, as records are full of ids. */
 const LETTERS_PER_TOKEN = 3
+const MOST_LETTERS_PER_TOKEN = 6
 
 const addressOf = (baseUrl?: string) => (baseUrl ?? ADDRESS).replace(/\/+$/, '')
 
 function refusal(who: string, status: number | undefined, detail: string) {
   if (status === 404)
-    return new ModelError('unavailable', 'Ollama doesn’t have this model any more.')
+    return new ModelError(
+      'unavailable',
+      'Ollama doesn’t have this model. It needs to be downloaded first.',
+    )
   if (/does not support tools/.test(detail))
-    return new ModelError('request', 'This model can’t use tools, so it can’t see your records.')
+    return new ModelError('unavailable', 'This model can’t use tools, so it can’t do this.')
   return problemOf(who, status, detail)
 }
-const notThere = (e: unknown) =>
+const notThere = (e: unknown, address: string) =>
   e instanceof ModelError && e.problem === 'unavailable' && e.cause
-    ? new ModelError('unavailable', 'Ollama isn’t running on this computer.', e)
+    ? new ModelError('unavailable', `Ollama isn’t running at ${address}.`, e)
     : e
 
 /** A power of two, so that the model isn't loaded again each time the conversation grows. */
@@ -62,20 +66,26 @@ async function mostFor(address: string, model: string, signal?: AbortSignal) {
 }
 
 export async function askOllama(question: Question): Promise<Reply> {
-  const { choice, system, tools, messages, onText, signal } = question
+  const { choice, system, tools, messages, maxTokens = 2 * ROOM, onText, signal } = question
   const address = addressOf(choice.baseUrl)
   const sent = {
-    messages: [{ role: 'system', content: system }, ...toOllama(messages)],
-    tools: tools.map((t) => ({
-      type: 'function',
-      function: { name: t.name, description: t.description, parameters: t.input },
-    })),
+    messages: [...(system ? [{ role: 'system', content: system }] : []), ...toOllama(messages)],
+    ...(tools.length
+      ? {
+          tools: tools.map((t) => ({
+            type: 'function',
+            function: { name: t.name, description: t.description, parameters: t.input },
+          })),
+        }
+      : {}),
   }
-  const letters = JSON.stringify(sent).length
+  // In bytes, as letters outside the Latin alphabet are two or three, and about a token each.
+  const letters = Buffer.byteLength(JSON.stringify(sent))
   let response: Response
   try {
     const most = await mostFor(address, choice.model, signal)
-    if (most && letters / LETTERS_PER_TOKEN > most) throw problemOf(WHO, 413, '')
+    // Far too long, by any count. Closer to the limit, Ollama counts for itself and says.
+    if (most && letters / MOST_LETTERS_PER_TOKEN > most) throw problemOf(WHO, 413, '')
     response = await request(
       WHO,
       `${address}/api/chat`,
@@ -86,17 +96,20 @@ export async function askOllama(question: Question): Promise<Reply> {
           model: choice.model,
           ...sent,
           stream: true,
-          // Answers in a chat are wanted soon, and these models think for minutes.
-          think: false,
+          // Answers are wanted soon, and these models think for minutes.
+          think: choice.think ?? false,
           // Better an error than a conversation without its beginning.
           truncate: false,
-          options: { num_ctx: windowFor(letters, most), num_predict: 2 * ROOM },
+          options: {
+            num_ctx: choice.contextSize ?? windowFor(letters, most),
+            num_predict: maxTokens,
+          },
         }),
       },
       refusal,
     )
   } catch (e) {
-    throw notThere(e)
+    throw notThere(e, address)
   }
 
   let text = ''
@@ -160,6 +173,6 @@ export async function ollamaModels(baseUrl?: string) {
   } catch (e) {
     if (e instanceof ModelError && e.problem === 'stopped')
       throw new ModelError('unavailable', 'Ollama isn’t answering.', e)
-    throw notThere(e)
+    throw notThere(e, addressOf(baseUrl))
   }
 }

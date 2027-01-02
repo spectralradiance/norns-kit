@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { HistoryEntry } from '../entries.ts'
 import type { Tool } from '../tools.ts'
-import { converse, findModels, type Happening } from './index.ts'
+import { askInOrder, askModel, converse, findModels, type Happening, type Trying } from './index.ts'
 import { windowFor } from './ollama.ts'
 import { keyName, type Message, type ModelChoice, ModelError, sentTo } from './types.ts'
 
@@ -309,6 +309,8 @@ describe('hosts like OpenAI', () => {
       function: { name: 'add', arguments: '{"name":"milk"}' },
       extra_content: sign,
     })
+    // What couldn't be read isn't sent back as it was: some hosts would refuse it.
+    expect(mine.tool_calls[2].function.arguments).toBe('{}')
     expect(results.map((r: any) => [r.tool_call_id, r.content])).toEqual([
       ['a', 'Added milk'],
       ['b', 'Added tea'],
@@ -368,9 +370,9 @@ describe('Ollama', () => {
       show,
     )
     const t = talk(choiceOf('ollama', baseUrl))
-    await expect(t.go()).rejects.toThrow('any more')
+    await expect(t.go()).rejects.toThrow('downloaded first')
     await expect(t.go()).rejects.toThrow('can’t use tools')
-    t.messages.push({ role: 'user', text: 'x'.repeat(200_000) })
+    t.messages.push({ role: 'user', text: 'x'.repeat(300_000) })
     expect(await problem(t.go())).toBe('too-long')
   })
 
@@ -378,6 +380,133 @@ describe('Ollama', () => {
     expect([windowFor(10), windowFor(30_000), windowFor(900_000, 40_960)]).toEqual([
       8192, 16384, 40960,
     ])
+  })
+})
+
+describe('what an app can ask for', () => {
+  const plain = (more: object = {}) => ({
+    system: '',
+    tools: [],
+    messages: [{ role: 'user' as const, text: 'Hi' }],
+    onText: () => {},
+    ...more,
+  })
+
+  it('sends nothing empty, and keeps to the length asked for', async () => {
+    const { asked, baseUrl } = await host(
+      claude('end_turn', [words('Hi')]),
+      openai('stop', { content: 'Hi' }),
+      openai('stop', { content: 'Hi' }),
+      { status: 200, body: {} },
+      lines({ message: { content: 'Hi' } }, { done: true }),
+    )
+    const go = (provider: ModelChoice['provider'], more: Partial<ModelChoice> = {}) =>
+      askModel({
+        ...plain({ maxTokens: 16, once: true }),
+        choice: { ...choiceOf(provider, baseUrl), ...more },
+        key: 'k',
+      })
+    await go('anthropic', { fallbacks: false })
+    await go('openai')
+    await go('compatible')
+    await go('ollama', { think: true, contextSize: 4096 })
+    const [a, b, c, , d] = asked.map((r) => r.body)
+    expect(a).toMatchObject({ max_tokens: 16 })
+    for (const unsent of ['system', 'tools', 'cache_control', 'fallbacks'])
+      expect(a).not.toHaveProperty(unsent)
+    expect(b).toMatchObject({ max_completion_tokens: 16 })
+    expect(c).toMatchObject({ max_tokens: 16 })
+    for (const body of [b, c, d]) {
+      expect(body.tools).toBeUndefined()
+      expect(body.messages).toEqual([{ role: 'user', content: 'Hi' }])
+    }
+    expect(d).toMatchObject({ think: true, options: { num_ctx: 4096, num_predict: 16 } })
+  })
+
+  it('tries a busy host again', async () => {
+    const busy = { status: 503, body: {} }
+    const { asked, baseUrl } = await host(busy, busy, openai('stop', { content: 'Hi' }))
+    const choice = choiceOf('compatible', baseUrl)
+    expect((await askModel({ ...plain(), choice })).message.text).toBe('Hi')
+    expect(asked).toHaveLength(3)
+    const refused = await host({ status: 400, body: {} })
+    const wrong = choiceOf('compatible', refused.baseUrl)
+    expect(await problem(askModel({ ...plain(), choice: wrong }))).toBe('request')
+    expect(refused.asked).toHaveLength(1)
+  })
+
+  const option = (name: string, missing?: string) => ({
+    choice: { ...choiceOf('openai', ''), name },
+    missing,
+  })
+  /** Asks in order, where each model named does as it says. */
+  async function inOrder(
+    does: Record<string, string>,
+    options: ReturnType<typeof option>[],
+    signal?: AbortSignal,
+  ) {
+    const on: string[] = []
+    let said = ''
+    const end = await askInOrder(
+      plain({ onText: (t: string) => (said += t), signal }),
+      options,
+      (t: Trying) =>
+        on.push(
+          `${t.type} ${t.option.choice.name}${t.type === 'start' && t.instead ? ' instead' : ''}`,
+        ),
+      async ({ choice, onText }) => {
+        const what = does[choice.name]
+        if (what === 'bug') throw new TypeError('oh')
+        if (what.startsWith('half ')) onText('half')
+        if (what !== 'well')
+          throw new ModelError(what.replace('half ', '') as 'key', `It was ${what}.`)
+        onText('Well')
+        return { message: { role: 'assistant', text: 'Well' }, stop: 'end', usage: {} }
+      },
+    ).then(
+      () => 'done',
+      (e: unknown) => (e as ModelError).message,
+    )
+    return { on, said, end }
+  }
+
+  it('goes on to the next model when one can’t answer', async () => {
+    const all = [option('A', 'no key'), option('B'), option('C'), option('D')]
+    for (const why of ['key', 'limit', 'unavailable', 'refused'])
+      expect(await inOrder({ B: why, C: 'well' }, all)).toEqual({
+        on: ['start B instead', 'failed B', 'start C instead'],
+        said: 'Well',
+        end: 'done',
+      })
+    expect((await inOrder({ A: 'well' }, [option('A'), option('B')])).on).toEqual(['start A'])
+  })
+
+  it('doesn’t when it would be the same again, or one has begun to speak', async () => {
+    const two = [option('A'), option('B')]
+    expect(await inOrder({ A: 'too-long' }, two)).toMatchObject({
+      on: ['start A'],
+      end: 'It was too-long.',
+    })
+    expect(await inOrder({ A: 'request' }, two)).toMatchObject({ on: ['start A'] })
+    expect(await inOrder({ A: 'bug' }, two)).toMatchObject({
+      on: ['start A'],
+      end: 'A failed: TypeError: oh',
+    })
+    expect(await inOrder({ A: 'half unavailable' }, two)).toMatchObject({
+      on: ['start A'],
+      said: 'half',
+    })
+    expect(await inOrder({ A: 'unavailable' }, two, AbortSignal.abort())).toMatchObject({
+      on: ['start A'],
+    })
+  })
+
+  it('says why, when none can', async () => {
+    expect((await inOrder({}, [])).end).toBe('No model is set up for this.')
+    expect((await inOrder({ B: 'limit' }, [option('A', 'no key'), option('B')])).end).toBe(
+      'No model could do this. A: no key; B: It was limit.',
+    )
+    expect((await inOrder({ A: 'limit' }, [option('A')])).end).toBe('It was limit.')
   })
 })
 

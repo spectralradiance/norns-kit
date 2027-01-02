@@ -83,7 +83,7 @@ of feeds versus people.
 | Mobile | Capacitor | All three |
 | Hosting | Cloudflare Workers for static apps; Docker + Caddy for Skuldr | Verdandi's web build hosts like Urdr |
 | Runtime | Node 22.18+, npm workspaces | Same `engines` field everywhere |
-| AI | Python sidecar (FastAPI) | Verdandi only |
+| AI | `@norn-apps/ai-core`, in each app's desktop part | Verdandi's Python server went on Jan 1, 2027 |
 
 ### Skuldr's framework
 
@@ -159,8 +159,8 @@ All in `norns-kit`, published under the `@norn-apps` scope on npm.
 
 ### License
 
-**Decided (Nov 13): GPL-3.0-or-later everywhere**, for all three apps (including
-Verdandi's sidecar) and `norns-kit`. Book text, Wikipedia, Wiktionary data and fonts keep
+**Decided (Nov 13): GPL-3.0-or-later everywhere**, for all three apps
+and `norns-kit`. Book text, Wikipedia, Wiktionary data and fonts keep
 their own licenses; those are data, not code.
 
 **The App Store catch.** Apple's App Store terms add usage restrictions that the FSF
@@ -371,8 +371,8 @@ feed UI.
 - [x] Fylgja's tools: tasks, projects, goals and hours, and money to read if allowed
 - [x] The models in TypeScript: Claude, OpenAI, Google, any host like OpenAI's, and Ollama
 - [x] A chat in Fylgja on the same tools
-- [ ] Verdandi on the core, in place of its Python server: its models and agent's tools, its choice of
-      model for each task, and its run history in the shared one
+- [x] Verdandi on the core, in place of its Python server: its models, its choice of model for each
+      task, and a line in the shared history for each thing done. Its agent's tools stay in its window
 
 ## 5. Future plans for each app
 

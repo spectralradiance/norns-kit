@@ -91,7 +91,17 @@ export function toClaude(messages: readonly Message[], setup: string): Sent[] {
 }
 
 export async function askClaude(question: Question): Promise<Reply> {
-  const { choice, key, system, tools, messages, onText, signal } = question
+  const {
+    choice,
+    key,
+    system,
+    tools,
+    messages,
+    maxTokens = 32_000,
+    once,
+    onText,
+    signal,
+  } = question
   const client = clientFor(key, choice.baseUrl)
   const setup = setupOf(system, tools)
   let final: Anthropic.Beta.Messages.BetaMessage
@@ -100,21 +110,25 @@ export async function askClaude(question: Question): Promise<Reply> {
     const stream = client.beta.messages.stream(
       {
         model: choice.model,
-        max_tokens: 32_000,
-        system,
+        max_tokens: maxTokens,
+        ...(system ? { system } : {}),
         messages: toClaude(messages, setup),
         // What's the same as last time is read again at a tenth of the price or less.
-        cache_control: { type: 'ephemeral' },
+        ...(once ? {} : { cache_control: { type: 'ephemeral' as const } }),
         // Inputs are short, so they're left to be checked before they're sent (no eager streaming).
-        tools: tools.map((t) => ({
-          name: t.name,
-          description: t.description,
-          input_schema: t.input as unknown as Anthropic.Beta.Messages.BetaTool.InputSchema,
-        })),
+        ...(tools.length
+          ? {
+              tools: tools.map((t) => ({
+                name: t.name,
+                description: t.description,
+                input_schema: t.input as unknown as Anthropic.Beta.Messages.BetaTool.InputSchema,
+              })),
+            }
+          : {}),
         ...(choice.effort
           ? { output_config: { effort: choice.effort as 'low' | 'medium' | 'high' } }
           : {}),
-        ...(CAN_FALL_BACK.test(choice.model)
+        ...(CAN_FALL_BACK.test(choice.model) && choice.fallbacks !== false
           ? { betas: [FALL_BACK], fallbacks: 'default' as const }
           : {}),
       },

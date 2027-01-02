@@ -11,6 +11,7 @@ export {
   type Provider,
   type ToolCall,
   type ToolResult,
+  type ToolSpec,
 } from './models/types.ts'
 export type { Chat, ChatLine } from './chats.ts'
 export type { Happening } from './models/converse.ts'
