@@ -108,6 +108,8 @@ const ICONS: Record<string, Write[]> = {
     png('fylgja-care/desktop/icon.png', 512),
   ],
   skuldr: [
+    drawing('skuldr-social/desktop/icon.svg'),
+    png('skuldr-social/desktop/icon.png', 512),
     drawing('skuldr-social/apps/web/src/app/icon.svg'),
     apple('skuldr-social/apps/web/src/app/apple-icon.png'),
   ],

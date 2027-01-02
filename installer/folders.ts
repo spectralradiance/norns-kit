@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import type { Dirent } from 'node:fs'
-import { mkdir, readdir, realpath, rm, symlink, unlink } from 'node:fs/promises'
+import { cp, lstat, mkdir, readdir, realpath, rm, symlink, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { SOURCES } from './apps.ts'
@@ -60,4 +60,13 @@ export async function linkPackages(from: string, to: string, instead: Map<string
       for (const inside of await list(join(from, name))) await link(`${name}/${inside.name}`)
     }
   }
+}
+
+/** The installed packages in `from`, but for Electron's program and links to the app's own folders. */
+export async function copyPackages(from: string, to: string) {
+  const program = join(from, 'electron', 'dist')
+  await cp(from, to, {
+    recursive: true,
+    filter: async (path) => path !== program && !(await lstat(path)).isSymbolicLink(),
+  })
 }

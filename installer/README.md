@@ -1,6 +1,6 @@
 # Installer
 
-Installs Urdr, Verdandi, Valkyrie and Fylgja in Windows, and keeps them up to date. They're built on
+Installs Urdr, Verdandi, Valkyrie, Fylgja and Skuldr in Windows, and keeps them up to date. They're built on
 this computer from their folders beside `norns-kit`, which need their packages installed.
 
 **Gjallarhorn** starts with Windows and stays in the background. When something is committed on

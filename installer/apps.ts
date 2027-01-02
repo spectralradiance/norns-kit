@@ -21,6 +21,8 @@ export interface App {
   extra?: Record<string, string>
   /** What it does while it's closed: a script among its files. See background.ts. */
   background?: string
+  /** Built with a copy of its packages, as its tools refuse links that lead out of its folder. */
+  ownPackages?: boolean
   /** It tells Windows that it's called by its program's path, as its shortcut then has to. */
   namedByPath?: boolean
 }
@@ -80,6 +82,17 @@ export default { ...config, main: { ...config.main, build: { ...config.main?.bui
     files: ['dist', 'dist-desktop', 'desktop/icon.png'],
     icon: 'desktop/icon.png',
     namedByPath: true,
+  },
+  {
+    id: 'skuldr',
+    name: 'Skuldr',
+    about: 'People, and publishing',
+    repo: 'skuldr-social',
+    dir: '.',
+    build: [['node_modules/next/dist/bin/next', 'build', 'apps/web'], DESKTOP],
+    files: ['dist-server', 'dist-desktop', 'desktop/icon.png'],
+    icon: 'desktop/icon.png',
+    ownPackages: true,
   },
 ]
 
