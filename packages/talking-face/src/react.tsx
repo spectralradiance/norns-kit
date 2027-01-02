@@ -13,15 +13,27 @@ export interface FaceProps extends FaceOptions {
 export function Face({ className, style, ...options }: FaceProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const shown = useRef<ShownFace>(undefined)
-  const { kind, mouth, doing, glitch, lines, look, jolt, scene, flat, steady } = options
+  const { kind, mouth, doing, glitch, lines, look, jolt, scene, flat, steady, pixels } = options
   useEffect(() => {
     shown.current = showFace(canvas.current!, { kind: 'human' })
     return () => shown.current?.remove()
   }, [])
   useEffect(
     () =>
-      shown.current?.set({ kind, mouth, doing, glitch, lines, look, jolt, scene, flat, steady }),
-    [kind, mouth, doing, glitch, lines, look, jolt, scene, flat, steady],
+      shown.current?.set({
+        kind,
+        mouth,
+        doing,
+        glitch,
+        lines,
+        look,
+        jolt,
+        scene,
+        flat,
+        steady,
+        pixels,
+      }),
+    [kind, mouth, doing, glitch, lines, look, jolt, scene, flat, steady, pixels],
   )
   return <canvas ref={canvas} aria-hidden className={className} style={style} />
 }

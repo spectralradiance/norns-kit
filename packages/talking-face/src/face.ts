@@ -4,6 +4,7 @@ import { heads, type Kind, Part, type Pose } from './heads.ts'
 import { type Look, lookAt, type LookName, looks, others, passing } from './looks.ts'
 import { look, picture, type Picture } from './light.ts'
 import { CLOSED, type Mouth, toward } from './mouth.ts'
+import { blocks, enlarge, rgbOf, specks, SQUARES, squares } from './pixels.ts'
 import { createSigns, how, inked, type Shown } from './signs.ts'
 import type { Solids } from './solid.ts'
 import { layer, type Layer, SPAN, linesOf, REMEMBERS, STEPS, surroundings } from './world.ts'
@@ -30,6 +31,8 @@ export interface FaceOptions {
   /** Drawn from simple shapes, as it was at first, and not as a solid. It's that way too where
    * there's no graphics card to draw solids with. */
   flat?: boolean
+  /** In pixel art: coloured squares, and not characters. */
+  pixels?: boolean
   /** For what's around it to fill more than its own canvas: one behind it, as large as that may be.
    * It stays where the face is, and is drawn as far as this goes. */
   scene?: HTMLCanvasElement | null
@@ -49,6 +52,7 @@ const TALL = 1.7
 const BECOMES = 7
 const TURNS = 1.5
 const LINES = 64
+const GHOSTS = [rgbOf([338, 85, 62]), rgbOf([197, 90, 60])]
 /** Seconds between two pictures of what's around it, which moves slowly. */
 const SLOWLY = 1 / 13
 /** About how many characters it's made of at most, which are larger when it fills a large place. */
@@ -82,6 +86,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
         front: Layer
         at: number
         drawn: [string[][][], string[][][]]
+        small?: [OffscreenCanvas, OffscreenCanvas]
         place: Place
         scene?: HTMLCanvasElement
       }
@@ -90,6 +95,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
   let solids: Solids | 'coming' | 'none' | undefined
   let removed = false
   const signs = createSigns()
+  let small: OffscreenCanvas | undefined
   let signed: readonly Shown[] = []
   /** How open its mouth is lately, and how much more than that it is now. */
   let usual = 0
@@ -164,7 +170,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
   /** Draws the head, if it's there yet. */
   const see = (into: Picture, time: number) => {
     if (now.flat || solids === 'none') {
-      look(into, heads[now.kind], pose, TALL)
+      look(into, heads[now.kind], pose, now.pixels ? 1 : TALL)
       return true
     }
     if (!solids) {
@@ -182,7 +188,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       )
     }
     if (solids === 'coming') return false
-    if ((solids as Solids).look(into, now.kind, pose, TALL, time)) return true
+    if ((solids as Solids).look(into, now.kind, pose, now.pixels ? 1 : TALL, time)) return true
     solids = 'none'
     return false
   }
@@ -193,10 +199,12 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     if (!wide || !high) return
     const [w, h] = [Math.round(wide * scale), Math.round(high * scale)]
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h]
-    const rows = Math.max(12, now.lines ?? LINES)
+    const pixels = !!now.pixels
+    const tall = pixels ? 1 : TALL
+    const rows = Math.max(12, now.lines ?? (pixels ? SQUARES : LINES))
     const cellH = high / rows
-    const size = measured(context, cellH / TALL)
-    const cellW = cellH / TALL
+    const size = measured(context, cellH / tall)
+    const cellW = cellH / tall
     const columns = Math.floor(wide / cellW)
     if (!view || view.columns !== columns || view.rows !== rows) view = picture(columns, rows)
     if (!see(view, time)) return
@@ -228,16 +236,54 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       body.addColorStop(i / (its.colors.length - 1), of(`--face-glow-${i + 1}`, color))
     })
     const tints = its.tints.map((tint) => colorOf(tint, lightInk))
-    paint(context, made, { cellW, cellH, glitch, time, ink: body, solid: its.solid }, [
-      colorOf(its.light, lightInk),
-      tints[0],
-      of('--face-ghost-1', '#ff4d8d'),
-      of('--face-ghost-2', '#35c9ff'),
-    ])
-    if (its.dead > 0.05) warm(context, view, made.slip, { cellW, cellH, much: its.dead, lightInk })
     const when = still.matches ? 0 : time
-    shine(context, { w, h, high, time, cellH, lightInk, glitch })
-    surround(context, { w, h, scale, wide, high, size, time: when, yaw: pose.yaw, lightInk, its })
+    const [ghost1, ghost2] = [of('--face-ghost-1', '#ff4d8d'), of('--face-ghost-2', '#35c9ff')]
+    if (pixels) {
+      small =
+        small?.width === columns && small.height === rows
+          ? small
+          : new OffscreenCanvas(columns, rows)
+      const on = small.getContext('2d')!
+      const seen = squares(view, made, {
+        look: its,
+        flow,
+        thinking: now.doing === 'thinking',
+        time: when,
+        person: now.kind === 'angel' || now.kind === 'human',
+        ghosts: glitch ? [GHOSTS[0], GHOSTS[1]] : [],
+      })
+      on.putImageData(new ImageData(seen, columns, rows), 0, 0)
+      on.fillStyle = tints[1]
+      for (const { row, column, strength } of made.strays) {
+        on.globalAlpha = strength
+        on.fillRect(column, row, 1, 1)
+      }
+      on.globalAlpha = 1
+      enlarge(context, small, columns * cellW, rows * cellH)
+    } else {
+      paint(context, made, { cellW, cellH, glitch, time, ink: body, solid: its.solid }, [
+        colorOf(its.light, lightInk),
+        tints[0],
+        ghost1,
+        ghost2,
+      ])
+      if (its.dead > 0.05)
+        warm(context, view, made.slip, { cellW, cellH, much: its.dead, lightInk })
+      shine(context, { w, h, high, time, cellH, lightInk, glitch })
+    }
+    surround(context, {
+      w,
+      h,
+      scale,
+      wide,
+      high,
+      size,
+      time: when,
+      yaw: pose.yaw,
+      lightInk,
+      its,
+      cell: pixels ? cellH : 0,
+    })
 
     // Where it is. Drawn last, but behind all that's there already.
     const aside = (wide - columns * cellW) / 2
@@ -246,21 +292,23 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
     // In the face's own canvas: where it begins, how large it is, and how large a character.
     let at = { left: aside, top: 0, cellW, cellH, columns, rows }
     if (face && place && place.width && place.height) {
-      const tallest = Math.max(cellH, Math.sqrt((place.width * place.height * TALL) / MANY))
+      const tallest = Math.max(cellH, Math.sqrt((place.width * place.height * tall) / MANY))
       at = {
         left: place.left - face.left,
         top: place.top - face.top,
-        cellW: tallest / TALL,
+        cellW: tallest / tall,
         cellH: tallest,
-        columns: Math.ceil((place.width / tallest) * TALL),
+        columns: Math.ceil((place.width / tallest) * tall),
         rows: Math.ceil(place.height / tallest),
       }
     }
     const same =
-      around && Object.entries(at).every(([k, v]) => around!.place[k as keyof Place] === v)
+      around &&
+      !!around.small === pixels &&
+      Object.entries(at).every(([k, v]) => around!.place[k as keyof Place] === v)
     if (!same || !around || around.scene !== scene) {
       if (around?.scene && around.scene !== scene) wipe(around.scene)
-      const unit = SPAN / ((Math.min(rows * TALL, columns) / 2) * cellW)
+      const unit = SPAN / ((Math.min(rows * tall, columns) / 2) * cellW)
       const where = {
         x: (at.left + at.cellW / 2 - wide / 2) * unit,
         y: (high / 2 - at.top - at.cellH / 2) * unit,
@@ -268,8 +316,8 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
         down: at.cellH * unit,
       }
       around = {
-        behind: layer(at.columns, at.rows, TALL, where),
-        front: layer(at.columns, at.rows, TALL, where),
+        behind: layer(at.columns, at.rows, tall, where),
+        front: layer(at.columns, at.rows, tall, where),
         at: -99,
         drawn: [[], []],
         place: at,
@@ -298,11 +346,24 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
         },
         { columns: at.columns, part },
       )
-      around = { ...around, at: time, drawn: [linesOf(behind), linesOf(front)] }
+      const drawn: [string[][][], string[][][]] = [linesOf(behind), linesOf(front)]
+      const inBlocks = (one: string[][][]) => blocks(one, at.columns, at.rows, tints)
+      around = {
+        ...around,
+        at: time,
+        drawn,
+        small: pixels ? [inBlocks(drawn[0]), inBlocks(drawn[1])] : undefined,
+      }
     }
     const [behind, front] = around.drawn
     const letters = `${measured(context, at.cellW)}px ${FONT}`
+    const inSquares = around.small
     const write = (on: CanvasRenderingContext2D, all: string[][][]) => {
+      if (inSquares) {
+        const one = inSquares[all === behind ? 0 : 1]
+        enlarge(on, one, at.columns * at.cellW, at.rows * at.cellH)
+        return
+      }
       on.textAlign = 'start'
       on.textBaseline = 'middle'
       on.font = letters
@@ -335,6 +396,7 @@ export function showFace(canvas: HTMLCanvasElement, options: FaceOptions): Shown
       near,
       tints,
       lightInk,
+      pixels,
     })
     if (!fresh || !scene || !place || !face) return
     const [sw, sh] = [Math.round(place.width * scale), Math.round(place.height * scale)]
@@ -408,6 +470,7 @@ function drawSigns(
     near,
     tints,
     lightInk,
+    pixels,
   }: {
     time: number
     wide: number
@@ -418,6 +481,7 @@ function drawSigns(
     near: number
     tints: string[]
     lightInk: boolean
+    pixels: boolean
   },
 ) {
   if (!signs.length || near > 0.3) return
@@ -456,8 +520,13 @@ function drawSigns(
     context.globalAlpha = strength
     for (const [left, top] of marks) context.fillRect(left - cellW * 0.6, top, cellW * 2.2, cellH)
     context.globalCompositeOperation = 'source-over'
-    context.shadowBlur = lightInk ? cellH * 1.1 : 0
+    context.shadowBlur = lightInk && !pixels ? cellH * 1.1 : 0
     for (const [left, top, ink] of marks) {
+      if (pixels) {
+        context.globalAlpha = strength
+        if (ink > 0.4) context.fillRect(left, top, cellW, cellH)
+        continue
+      }
       // On a face, which is bright itself, it's lit from behind as well.
       if (sign.on && ink > 0.4) {
         context.globalAlpha = strength * ink * 0.62
@@ -566,6 +635,7 @@ function surround(
     yaw,
     lightInk,
     its,
+    cell,
   }: {
     w: number
     h: number
@@ -577,10 +647,30 @@ function surround(
     yaw: number
     lightInk: boolean
     its: Look
+    /** How large its squares are, in pixel art. */
+    cell: number
   },
 ) {
   const all = floating(time, wide / high, yaw, its)
   const tints = [...its.tints, its.light, its.colors[1]].map((c) => colorOf(c, lightInk))
+  if (cell) {
+    const grid = { wide, high, cell, aside: (wide % cell) / 2, tints }
+    context.save()
+    context.globalCompositeOperation = 'destination-over'
+    specks(
+      context,
+      all.filter(({ z }) => z < 0),
+      grid,
+    )
+    context.globalCompositeOperation = 'source-over'
+    specks(
+      context,
+      all.filter(({ z }) => z >= 0),
+      grid,
+    )
+    context.restore()
+    return
+  }
   const put = (which: Floating[]) => {
     context.textAlign = 'center'
     context.textBaseline = 'middle'

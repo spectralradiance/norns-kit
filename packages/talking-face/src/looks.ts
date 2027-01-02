@@ -6,7 +6,7 @@ import type { Person } from './shapes/people.ts'
 type Symbols = [number, number, number, number, number]
 
 /** From its hair down, as hue, saturation and lightness on a dark page. */
-type Color = [hue: number, saturation: number, lightness: number]
+export type Color = [hue: number, saturation: number, lightness: number]
 
 /** What's around it, each from 0 to 1. See world.ts. */
 export interface Scenery {

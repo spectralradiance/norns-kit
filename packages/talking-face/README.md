@@ -30,6 +30,7 @@ face.remove()
 | `glitch` | 0 for none, to 1. By default 0.5                                                                    |
 | `scene`  | Another canvas for what's around it to fill: see _Looks_                                            |
 | `flat`   | `true` for the first heads, drawn from simple shapes, without three.js                              |
+| `pixels` | `true` for pixel art, in place of characters. With either kind of head                              |
 | `steady` | `true` keeps its distance and brings up no signs, for when it matters most to be clear              |
 | `lines`  | How many lines of characters it's made of. By default 64                                            |
 
@@ -39,6 +40,9 @@ They're solid, each with its own bones, hair and eyes, drawn by the graphics car
 characters. People share one mesh, so any of them can become another. When something is said with force it
 leans in, and now and then, while it listens or thinks, one of its eyes is looked at from near by. Where
 there's no graphics card, the flat heads are drawn instead.
+
+In pixel art (`src/pixels.ts`) the same points become squares: a few shades of each persona's own colours,
+with a pattern of dots between them and a dark line around it. What's around it is in squares too.
 
 Signs come up among the characters as well, mostly with what's said with force: runes for Hel, Fenrir and
 Jörmungandr, and other figures for the rest (`src/signs.ts`).
