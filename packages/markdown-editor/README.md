@@ -13,6 +13,14 @@ It is as tall as its text and takes the page's font, size and colour, so the pag
 `value` is changed from elsewhere, only what differs is, and the cursor stays. With `readOnly` it can
 be read and selected.
 
+To fill a panel, make it a flex column at least as tall: `flex flex-col min-h-full` in Tailwind, inside
+what scrolls. A click anywhere in it then goes to the text. `ref` has `focusEnd()`, which puts the cursor
+after the last of the text, for when the app has just added some.
+
+An app that links to this folder, rather than installing from npm, must keep to one copy of React, or the
+editor fails as soon as it's shown, though only in a build: `resolve: { dedupe: ['react'] }` in its Vite
+config.
+
 ## Keys
 
 As in Google Docs: Ctrl+B, Ctrl+I, Alt+Shift+5 (struck out), Ctrl+Alt+1 to 6 (headings) and 0 (plain),

@@ -1,4 +1,8 @@
-export { MarkdownEditor, type MarkdownEditorProps } from './MarkdownEditor.tsx'
+export {
+  MarkdownEditor,
+  type MarkdownEditorHandle,
+  type MarkdownEditorProps,
+} from './MarkdownEditor.tsx'
 export {
   formattingKeys,
   leaveMarks,

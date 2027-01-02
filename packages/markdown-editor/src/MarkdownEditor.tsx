@@ -8,7 +8,14 @@ import {
   keymap,
   placeholder as placeholderText,
 } from '@codemirror/view'
-import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type Ref,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import { formattingKeys, leaveMarks } from './commands.ts'
 import { type ImageSources, imageSources, livePreview } from './livePreview.ts'
@@ -18,12 +25,23 @@ import { markdownTheme } from './theme.ts'
 /** Marks text set from outside, which is no edit to report or undo. */
 const fromOutside = Annotation.define<boolean>()
 
-/** As tall as its text and in the page's own type, for the page to frame as it likes. */
+/** As tall as its text, or its frame, and in the page's own type. */
 const inPage = EditorView.theme({
-  '&': { backgroundColor: 'transparent', color: 'inherit' },
+  // These fill a frame that's a flex column, and do nothing in any other.
+  '&': { flex: '1 0 auto', backgroundColor: 'transparent', color: 'inherit' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', overflow: 'visible' },
-  '.cm-content': { padding: '0', minHeight: '1.6em', caretColor: 'var(--md-accent, currentColor)' },
+  '.cm-scroller': {
+    flex: '1 0 auto',
+    fontFamily: 'inherit',
+    lineHeight: 'inherit',
+    overflow: 'visible',
+  },
+  '.cm-content': {
+    alignSelf: 'stretch',
+    padding: '0',
+    minHeight: '1.6em',
+    caretColor: 'var(--md-accent, currentColor)',
+  },
   '.cm-line': { padding: '0' },
   '.cm-cursor, .cm-dropCursor': {
     borderLeftColor: 'var(--md-accent, currentColor)',
@@ -51,7 +69,14 @@ const openLinks = EditorView.domEventHandlers({
   },
 })
 
+/** What an app can have the editor do, by its `ref`. */
+export interface MarkdownEditorHandle {
+  /** Puts the cursor after the last of the text, and brings it into view. */
+  focusEnd: () => void
+}
+
 export interface MarkdownEditorProps {
+  ref?: Ref<MarkdownEditorHandle>
   /** The Markdown. When it's changed elsewhere, only what differs is, and the cursor stays. */
   value: string
   onChange: (value: string) => void
@@ -70,6 +95,7 @@ export interface MarkdownEditorProps {
 
 /** Markdown edited as it reads, as tall as its text. */
 export function MarkdownEditor({
+  ref,
   value,
   onChange,
   label,
@@ -145,11 +171,31 @@ export function MarkdownEditor({
     const editor = create(container.current)
     view.current = editor
     focusFirst(editor)
+    // The space around the text is part of the field, as it is in any other.
+    const frame = container.current
+    const press = (event: MouseEvent) => {
+      if (event.target !== frame || event.button !== 0 || editor.state.readOnly) return
+      event.preventDefault()
+      const at = editor.posAtCoords({ x: event.clientX, y: event.clientY }, false)
+      editor.dispatch({ selection: { anchor: at } })
+      editor.focus()
+    }
+    frame.addEventListener('mousedown', press)
     return () => {
+      frame.removeEventListener('mousedown', press)
       editor.destroy()
       view.current = null
     }
   }, [])
+
+  useImperativeHandle(ref, () => ({
+    focusEnd() {
+      const editor = view.current
+      if (!editor) return
+      editor.focus()
+      editor.dispatch({ selection: { anchor: editor.state.doc.length }, scrollIntoView: true })
+    },
+  }))
 
   useLayoutEffect(() => {
     const editor = view.current
